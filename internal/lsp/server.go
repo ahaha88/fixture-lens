@@ -394,6 +394,8 @@ func (s *Server) sendError(id json.RawMessage, code int, message string) error {
 	})
 }
 
+const maxFrameBytes = 32 << 20 // 32 MiB defensive cap for LSP Content-Length
+
 func (s *Server) readFrame() ([]byte, error) {
 	contentLen := -1
 	for {
@@ -416,7 +418,7 @@ func (s *Server) readFrame() ([]byte, error) {
 		val := strings.TrimSpace(line[colon+1:])
 		if name == "content-length" {
 			n, err := strconv.Atoi(val)
-			if err == nil && n >= 0 {
+			if err == nil && n >= 0 && n <= maxFrameBytes {
 				contentLen = n
 			}
 		}

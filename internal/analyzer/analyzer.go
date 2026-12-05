@@ -934,24 +934,34 @@ func collectFileTopLevelEnv(f *ast.File, imports importInfo, env map[string]stri
 	if f == nil {
 		return
 	}
-	for _, decl := range f.Decls {
-		gd, ok := decl.(*ast.GenDecl)
-		if !ok || (gd.Tok != token.CONST && gd.Tok != token.VAR) {
-			continue
-		}
-		for _, spec := range gd.Specs {
-			vs, ok := spec.(*ast.ValueSpec)
-			if !ok {
+	// Fixed-point pass (bounded) handles constants/vars declared in any order.
+	for pass := 0; pass < 4; pass++ {
+		changed := false
+		for _, decl := range f.Decls {
+			gd, ok := decl.(*ast.GenDecl)
+			if !ok || (gd.Tok != token.CONST && gd.Tok != token.VAR) {
 				continue
 			}
-			for i, name := range vs.Names {
-				if name == nil || name.Name == "_" || i >= len(vs.Values) {
+			for _, spec := range gd.Specs {
+				vs, ok := spec.(*ast.ValueSpec)
+				if !ok {
 					continue
 				}
-				if val, ok := evalLiteralExpr(vs.Values[i], imports, env); ok {
-					env[name.Name] = val
+				for i, name := range vs.Names {
+					if name == nil || name.Name == "_" || i >= len(vs.Values) {
+						continue
+					}
+					if val, ok := evalLiteralExpr(vs.Values[i], imports, env); ok {
+						if prev, exists := env[name.Name]; !exists || prev != val {
+							env[name.Name] = val
+							changed = true
+						}
+					}
 				}
 			}
+		}
+		if !changed {
+			break
 		}
 	}
 }
