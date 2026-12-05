@@ -69,9 +69,23 @@ code --install-extension fixture-lens-0.1.0.vsix
 
 ### 3. Zed での利用
 
-1. `fixture-lens-lsp` が `PATH` にあることを確認
-2. Zed のコマンドパレットから **`zed: install dev extension`** を実行し、`editors/zed` ディレクトリを選択
-3. もし Zed の `settings.json` で `languages.Go.language_servers` を明示指定している場合は、`"fixture-lens-lsp"`（または `"..."`）を含めてください：
+> [!NOTE]
+> 現在は **Dev Extension** としてローカルで Rust 拡張をコンパイルする方式のため、導入する PC に **Rust（`rustup` / `cargo` / `wasm32-wasip2`）** が必要です（将来 Zed 公式 Extension Registry へ登録した後は Rust 不要になる予定です）。
+
+1. **前提ツールを準備**（`fixture-lens-lsp` と Rust Wasm ターゲットを `PATH` に通す）
+   ```sh
+   # Rust 未導入の場合（macOS Homebrew 例）
+   brew install rustup
+   # Homebrew 版 rustup は keg-only のため、~/.zshrc 等に PATH を追加してください
+   export PATH="/opt/homebrew/opt/rustup/bin:$HOME/go/bin:$PATH"
+
+   rustup default stable
+   rustup target add wasm32-wasip2
+   ```
+   > `~/.zshrc` を更新した場合は、**Zed を完全終了（`⌘Q`）して再起動**してから次へ進んでください。
+2. `which fixture-lens-lsp cargo rustc` でいずれも解決できることを確認
+3. Zed のコマンドパレットから **`zed: install dev extension`** を実行し、`editors/zed` ディレクトリを選択
+4. もし Zed の `settings.json` で `languages.Go.language_servers` を明示指定している場合は、`"fixture-lens-lsp"`（または `"..."`）を含めてください：
 
 ```json
 {
