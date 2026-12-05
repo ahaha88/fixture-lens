@@ -1,17 +1,28 @@
 package yamlidx
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
+)
+
+const (
+	MaxYAMLFileBytes = 10 << 20 // 10 MiB defensive cap for YAML fixtures
+	MaxCacheEntries  = 512
+
+	maxYAMLNodeDepth  = 4
+	maxYAMLNodeVisits = 64
+	maxYAMLNodeBytes  = 256
 )
 
 type ColumnValue struct {
@@ -49,6 +60,7 @@ type cacheKey struct {
 }
 
 type cacheEntry struct {
+	seq     uint64
 	modTime time.Time
 	size    int64
 	tables  []*Table
@@ -58,6 +70,7 @@ type cacheEntry struct {
 // Indexer parses fixture YAML files with yaml.v3 line tracking and caches by mtime+size.
 type Indexer struct {
 	mu    sync.RWMutex
+	seq   uint64
 	cache map[cacheKey]cacheEntry
 }
 
@@ -65,6 +78,13 @@ func NewIndexer() *Indexer {
 	return &Indexer{
 		cache: make(map[cacheKey]cacheEntry),
 	}
+}
+
+// CacheLen returns the current number of cached YAML entries (useful for testing bounds).
+func (idx *Indexer) CacheLen() int {
+	idx.mu.RLock()
+	defer idx.mu.RUnlock()
+	return len(idx.cache)
 }
 
 var yamlLineRe = regexp.MustCompile(`line (\d+)`)
@@ -78,6 +98,9 @@ func (idx *Indexer) LoadFile(absPath, relBase string, multiTable bool) ([]*Table
 	if info.IsDir() {
 		return nil, fmt.Errorf("path is a directory: %s", absPath)
 	}
+	if info.Size() > MaxYAMLFileBytes {
+		return nil, fmt.Errorf("YAML file exceeds maximum size (%d bytes)", MaxYAMLFileBytes)
+	}
 
 	key := cacheKey{absPath: absPath, multiTable: multiTable}
 	idx.mu.RLock()
@@ -87,7 +110,7 @@ func (idx *Indexer) LoadFile(absPath, relBase string, multiTable bool) ([]*Table
 	}
 	idx.mu.RUnlock()
 
-	data, err := os.ReadFile(absPath)
+	data, err := readFileLimited(absPath, MaxYAMLFileBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +118,12 @@ func (idx *Indexer) LoadFile(absPath, relBase string, multiTable bool) ([]*Table
 	tables, parseErr := parseYAML(data, absPath, relBase, multiTable)
 
 	idx.mu.Lock()
+	if _, exists := idx.cache[key]; !exists && len(idx.cache) >= MaxCacheEntries {
+		evictOldestCacheEntry(idx.cache)
+	}
+	idx.seq++
 	idx.cache[key] = cacheEntry{
+		seq:     idx.seq,
 		modTime: info.ModTime(),
 		size:    info.Size(),
 		tables:  tables,
@@ -104,6 +132,38 @@ func (idx *Indexer) LoadFile(absPath, relBase string, multiTable bool) ([]*Table
 	idx.mu.Unlock()
 
 	return cloneTablesWithRelPath(tables, relBase), parseErr
+}
+
+func evictOldestCacheEntry(cache map[cacheKey]cacheEntry) {
+	var oldestKey cacheKey
+	var oldestSeq uint64
+	first := true
+	for k, v := range cache {
+		if first || v.seq < oldestSeq {
+			oldestKey = k
+			oldestSeq = v.seq
+			first = false
+		}
+	}
+	if !first {
+		delete(cache, oldestKey)
+	}
+}
+
+func readFileLimited(path string, maxBytes int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, fmt.Errorf("YAML file exceeds maximum size (%d bytes)", maxBytes)
+	}
+	return data, nil
 }
 
 // IsYAMLFile returns true for .yaml or .yml filenames (case-insensitive).
@@ -242,7 +302,7 @@ func nodeToColumnValue(n *yaml.Node) ColumnValue {
 	if n == nil {
 		return ColumnValue{IsNull: true}
 	}
-	if n.Kind == yaml.AliasNode && n.Alias != nil {
+	for hops := 0; n.Kind == yaml.AliasNode && n.Alias != nil && hops < 8; hops++ {
 		n = n.Alias
 	}
 	switch n.Kind {
@@ -252,16 +312,132 @@ func nodeToColumnValue(n *yaml.Node) ColumnValue {
 		}
 		return ColumnValue{Raw: n.Value}
 	case yaml.MappingNode, yaml.SequenceNode:
-		var anyVal any
-		if err := n.Decode(&anyVal); err == nil {
-			if b, err := json.Marshal(anyVal); err == nil {
-				return ColumnValue{Raw: string(b)}
-			}
-		}
-		return ColumnValue{Raw: fmt.Sprintf("<%v>", n.Kind)}
+		return ColumnValue{Raw: formatBoundedYAMLNode(n)}
 	default:
 		return ColumnValue{Raw: n.Value}
 	}
+}
+
+func formatBoundedYAMLNode(n *yaml.Node) string {
+	var w boundedNodeWriter
+	w.writeNode(n, 0)
+	return w.buf.String()
+}
+
+type boundedNodeWriter struct {
+	buf       strings.Builder
+	visits    int
+	truncated bool
+}
+
+func (w *boundedNodeWriter) writeStr(s string) bool {
+	if w.truncated {
+		return false
+	}
+	if w.buf.Len()+len(s) > maxYAMLNodeBytes {
+		rem := maxYAMLNodeBytes - w.buf.Len()
+		if rem > 0 {
+			w.buf.WriteString(truncateUTF8Bytes(s, rem))
+		}
+		w.buf.WriteString("…")
+		w.truncated = true
+		return false
+	}
+	w.buf.WriteString(s)
+	return true
+}
+
+func (w *boundedNodeWriter) writeNode(n *yaml.Node, depth int) {
+	if w.truncated || n == nil {
+		return
+	}
+	w.visits++
+	if w.visits > maxYAMLNodeVisits {
+		w.writeStr("…")
+		w.truncated = true
+		return
+	}
+	for hops := 0; n.Kind == yaml.AliasNode && n.Alias != nil && hops < 8; hops++ {
+		n = n.Alias
+	}
+	switch n.Kind {
+	case yaml.ScalarNode:
+		if n.Tag == "!!null" {
+			w.writeStr("null")
+			return
+		}
+		if n.Tag == "!!int" || n.Tag == "!!float" || n.Tag == "!!bool" {
+			w.writeStr(n.Value)
+			return
+		}
+		val := n.Value
+		if len(val) > maxYAMLNodeBytes {
+			val = truncateUTF8Bytes(val, maxYAMLNodeBytes)
+		}
+		w.writeStr(strconv.Quote(val))
+	case yaml.MappingNode:
+		if depth >= maxYAMLNodeDepth {
+			w.writeStr("{…}")
+			return
+		}
+		if !w.writeStr("{") {
+			return
+		}
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			if i > 0 {
+				if !w.writeStr(",") {
+					return
+				}
+			}
+			k := n.Content[i]
+			v := n.Content[i+1]
+			kStr := k.Value
+			if len(kStr) > maxYAMLNodeBytes {
+				kStr = truncateUTF8Bytes(kStr, maxYAMLNodeBytes)
+			}
+			if !w.writeStr(strconv.Quote(kStr) + ":") {
+				return
+			}
+			w.writeNode(v, depth+1)
+			if w.truncated {
+				return
+			}
+		}
+		w.writeStr("}")
+	case yaml.SequenceNode:
+		if depth >= maxYAMLNodeDepth {
+			w.writeStr("[…]")
+			return
+		}
+		if !w.writeStr("[") {
+			return
+		}
+		for i, elem := range n.Content {
+			if i > 0 {
+				if !w.writeStr(",") {
+					return
+				}
+			}
+			w.writeNode(elem, depth+1)
+			if w.truncated {
+				return
+			}
+		}
+		w.writeStr("]")
+	default:
+		w.writeStr(strconv.Quote(n.Value))
+	}
+}
+
+func truncateUTF8Bytes(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	end := maxBytes
+	for end > 0 && !utf8.RuneStart(s[end]) {
+		end--
+	}
+	return s[:end]
 }
 
 func containsGoTemplate(text string) bool {

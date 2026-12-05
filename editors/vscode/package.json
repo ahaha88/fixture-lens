@@ -15,6 +15,14 @@
     "onLanguage:go"
   ],
   "main": "./dist/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "restrictedConfigurations": [
+        "fixtureLens.serverPath"
+      ]
+    }
+  },
   "contributes": {
     "configuration": {
       "title": "Fixture Lens",
@@ -22,6 +30,8 @@
         "fixtureLens.serverPath": {
           "type": "string",
           "default": "fixture-lens-lsp",
+          "scope": "application",
+          "restricted": true,
           "description": "Path to the fixture-lens-lsp binary."
         }
       }

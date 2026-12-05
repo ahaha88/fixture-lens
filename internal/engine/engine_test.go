@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fixture-lens/fixture-lens/internal/analyzer"
 	"github.com/fixture-lens/fixture-lens/internal/engine"
 )
 
@@ -139,5 +140,190 @@ func TestPerf(t *testing.T) {
 	}
 	if cachedDur > 100*time.Millisecond {
 		t.Errorf("NFR-005 cached inspect took %v, want <= 100ms", cachedDur)
+	}
+}
+
+func TestEngineBaseDirCannotBypassWorkspaceBoundary(t *testing.T) {
+	parentRaw := t.TempDir()
+	parent, err := filepath.EvalSymlinks(parentRaw)
+	if err != nil {
+		parent = parentRaw
+	}
+	outsideSecret := filepath.Join(parent, "secret.yaml")
+	if err := os.WriteFile(outsideSecret, []byte("- id: 999\n  name: LEAKED_SECRET\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name    string
+		baseDir string
+		rawPath string
+	}{
+		{name: "root_slash", baseDir: "/", rawPath: outsideSecret},
+		{name: "dotdot_escape", baseDir: "../../..", rawPath: "../secret.yaml"},
+		{name: "parent_relative", baseDir: "..", rawPath: "secret.yaml"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ws := filepath.Join(parent, "ws_"+tc.name)
+			if err := os.MkdirAll(filepath.Join(ws, "testdata"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(ws, "go.mod"), []byte("module example.com/bd\n\ngo 1.24\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(ws, ".fixture-lens.yaml"), []byte(fmt.Sprintf("base_dir: %q\n", tc.baseDir)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			testGo := fmt.Sprintf(`package app
+
+import (
+	"database/sql"
+	"testing"
+	"github.com/go-testfixtures/testfixtures/v3"
+)
+
+func TestEscape(t *testing.T) {
+	var db *sql.DB
+	_, _ = testfixtures.New(testfixtures.Database(db), testfixtures.Files(%q))
+}
+`, tc.rawPath)
+			testFile := filepath.Join(ws, "escape_test.go")
+			if err := os.WriteFile(testFile, []byte(testGo), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			eng := engine.New(ws)
+			listRes, err := eng.ListFixtures(testFile, nil)
+			if err != nil {
+				t.Fatalf("ListFixtures failed: %v", err)
+			}
+			if len(listRes.Fixtures) != 0 {
+				t.Fatalf("expected 0 fixtures when base_dir=%q tries to escape boundary, got %+v", tc.baseDir, listRes.Fixtures)
+			}
+
+			lines := strings.Split(testGo, "\n")
+			var line, col int
+			for i, l := range lines {
+				if idx := strings.Index(l, tc.rawPath); idx >= 0 {
+					line, col = i, idx+1
+					break
+				}
+			}
+			insp, err := eng.Inspect(testFile, line, col, nil)
+			if err != nil {
+				t.Fatalf("Inspect failed: %v", err)
+			}
+			if insp != nil && strings.Contains(insp.Markdown, "LEAKED_SECRET") {
+				t.Fatalf("Inspect leaked outside file via base_dir=%q:\n%s", tc.baseDir, insp.Markdown)
+			}
+		})
+	}
+}
+
+func TestEngineDeeperHelperRelativePathAllowedWhileEscapeBlocked(t *testing.T) {
+	parentRaw := t.TempDir()
+	parent, err := filepath.EvalSymlinks(parentRaw)
+	if err != nil {
+		parent = parentRaw
+	}
+	outsideSecret := filepath.Join(parent, "outside.yaml")
+	if err := os.WriteFile(outsideSecret, []byte("- id: 999\n  name: OUTSIDE_SECRET\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	ws := filepath.Join(parent, "ws")
+	write := func(rel, content string) string {
+		p := filepath.Join(ws, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	write("go.mod", "module example.com/deephelper\n\ngo 1.24\n")
+	write("testdata/users.yaml", "- id: 101\n  name: Tanaka\n")
+	write("internal/testutil/helper.go", `package testutil
+
+import (
+	"database/sql"
+	"testing"
+	"github.com/go-testfixtures/testfixtures/v3"
+)
+
+func LoadUsersFromDeeperHelper(t *testing.T, db *sql.DB) {
+	t.Helper()
+	_, _ = testfixtures.New(testfixtures.Database(db), testfixtures.Files("../../testdata/users.yaml"))
+}
+
+func LoadEscapingHelper(t *testing.T, db *sql.DB) {
+	t.Helper()
+	_, _ = testfixtures.New(testfixtures.Database(db), testfixtures.Files("../../../outside.yaml"))
+}
+`)
+	rootTestGo := `package app
+
+import (
+	"database/sql"
+	"testing"
+	"example.com/deephelper/internal/testutil"
+)
+
+func TestRootCallingDeeperHelper(t *testing.T) {
+	var db *sql.DB
+	testutil.LoadUsersFromDeeperHelper(t, db)
+	testutil.LoadEscapingHelper(t, db)
+}
+`
+	testFile := write("root_test.go", rootTestGo)
+
+	eng := engine.New(ws)
+	lines := strings.Split(rootTestGo, "\n")
+
+	// 1. Valid deeper helper relative path ../../testdata/users.yaml succeeds
+	var okLine, okCol, badLine, badCol int
+	for i, l := range lines {
+		if idx := strings.Index(l, "LoadUsersFromDeeperHelper"); idx >= 0 {
+			okLine, okCol = i, idx+2
+		}
+		if idx := strings.Index(l, "LoadEscapingHelper"); idx >= 0 {
+			badLine, badCol = i, idx+2
+		}
+	}
+	okRes, err := eng.Inspect(testFile, okLine, okCol, nil)
+	if err != nil || okRes == nil || !strings.Contains(okRes.Markdown, "Tanaka") {
+		t.Fatalf("expected deeper helper ../../testdata/users.yaml to resolve Tanaka, got res=%+v err=%v", okRes, err)
+	}
+
+	// 2. Escaping deeper helper ../../../outside.yaml remains blocked
+	badRes, err := eng.Inspect(testFile, badLine, badCol, nil)
+	if err != nil {
+		t.Fatalf("Inspect on escaping helper failed: %v", err)
+	}
+	if badRes == nil || strings.Contains(badRes.Markdown, "OUTSIDE_SECRET") || !strings.Contains(badRes.Markdown, "Blocked path") {
+		t.Fatalf("expected Blocked path callout without leaking OUTSIDE_SECRET, got res=%+v", badRes)
+	}
+}
+
+func TestEngineRejectsOversizedGoFile(t *testing.T) {
+	ws := t.TempDir()
+	bigGo := filepath.Join(ws, "huge_test.go")
+	f, err := os.Create(bigGo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(analyzer.MaxGoFileBytes + 64); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	f.Close()
+
+	eng := engine.New(ws)
+	if _, err := eng.ListFixtures(bigGo, nil); err == nil {
+		t.Fatalf("expected error for oversized Go file")
 	}
 }

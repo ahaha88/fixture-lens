@@ -6,13 +6,14 @@ import (
 	"strings"
 )
 
-// Guard enforces workspace / Go module / base_dir path boundary checks (NFR-003).
+// Guard enforces workspace / Go module path boundary checks (NFR-003).
 type Guard struct {
 	roots []string
 }
 
-// New constructs a Guard allowing paths under any non-empty root among workspaceRoot, moduleRoot, and baseDir.
-func New(workspaceRoot, moduleRoot, baseDir string) *Guard {
+// New constructs a Guard strictly allowing paths under non-empty workspaceRoot and/or moduleRoot.
+// Repo-local settings such as base_dir must never expand Guard roots.
+func New(workspaceRoot, moduleRoot string) *Guard {
 	g := &Guard{}
 	seen := make(map[string]struct{})
 	addRoot := func(r string) {
@@ -30,18 +31,6 @@ func New(workspaceRoot, moduleRoot, baseDir string) *Guard {
 	}
 	addRoot(workspaceRoot)
 	addRoot(moduleRoot)
-	if baseDir != "" {
-		if !filepath.IsAbs(baseDir) {
-			anchor := workspaceRoot
-			if anchor == "" {
-				anchor = moduleRoot
-			}
-			if anchor != "" {
-				baseDir = filepath.Join(anchor, baseDir)
-			}
-		}
-		addRoot(baseDir)
-	}
 	return g
 }
 
@@ -55,8 +44,16 @@ func (g *Guard) IsWithin(candidate string) bool {
 	if resolved == "" {
 		return false
 	}
+	return g.isLexicallyWithin(resolved)
+}
+
+func (g *Guard) isLexicallyWithin(absPath string) bool {
+	if g == nil || len(g.roots) == 0 || absPath == "" {
+		return false
+	}
+	clean := filepath.Clean(absPath)
 	for _, root := range g.roots {
-		if isSubPath(root, resolved) {
+		if isSubPath(root, clean) {
 			return true
 		}
 	}
@@ -65,7 +62,8 @@ func (g *Guard) IsWithin(candidate string) bool {
 
 // Resolve resolves rawPath against searchBases while strictly enforcing path boundaries.
 // Returns (resolvedAbsPath, allowed, found).
-// If the path escapes the allowed boundary, allowed is false and the file is never read or stat'd.
+// If no valid search base keeps rawPath within boundary (or an existing target escapes via symlink),
+// allowed is false and the target file is never read or stat'd.
 func (g *Guard) Resolve(rawPath string, searchBases []string) (string, bool, bool) {
 	if rawPath == "" {
 		return "", true, false
@@ -76,6 +74,9 @@ func (g *Guard) Resolve(rawPath string, searchBases []string) (string, bool, boo
 			return "", false, false
 		}
 		resolved := resolvePathWithSymlinks(rawPath)
+		if !g.isLexicallyWithin(resolved) {
+			return "", false, false
+		}
 		if _, err := os.Stat(resolved); err == nil {
 			if !g.IsWithin(resolved) {
 				return "", false, false
@@ -89,37 +90,41 @@ func (g *Guard) Resolve(rawPath string, searchBases []string) (string, bool, boo
 		return "", false, false
 	}
 
-	// Primary base (caller directory): if rawPath escapes boundary from primary base,
-	// reject immediately without trying fallback bases.
-	primaryCand := filepath.Join(searchBases[0], filepath.FromSlash(rawPath))
-	if !g.IsWithin(primaryCand) {
-		return "", false, false
-	}
-
 	seenBase := make(map[string]struct{}, len(searchBases))
+	anyAllowed := false
 	for _, base := range searchBases {
 		if base == "" {
 			continue
 		}
 		normBase := normalizePath(base)
+		if normBase == "" || !g.isLexicallyWithin(normBase) {
+			continue
+		}
 		if _, ok := seenBase[normBase]; ok {
 			continue
 		}
 		seenBase[normBase] = struct{}{}
 
 		cand := filepath.Join(normBase, filepath.FromSlash(rawPath))
-		if !g.IsWithin(cand) {
+		if !g.isLexicallyWithin(cand) {
 			continue
 		}
 		resolved := resolvePathWithSymlinks(cand)
-		if !g.IsWithin(resolved) {
+		if !g.isLexicallyWithin(resolved) {
 			return "", false, false
 		}
+		anyAllowed = true
 		if _, err := os.Stat(resolved); err == nil {
+			if !g.IsWithin(resolved) {
+				return "", false, false
+			}
 			return resolved, true, true
 		}
 	}
 
+	if !anyAllowed {
+		return "", false, false
+	}
 	return "", true, false
 }
 

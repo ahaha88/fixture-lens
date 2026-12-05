@@ -1,8 +1,10 @@
 package yamlidx_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,5 +114,100 @@ users:
 	updated, err := idx.LoadFile(singlePath, ws, false)
 	if err != nil || len(updated[0].Rows) != 1 || updated[0].Rows[0].Values["id"].Raw != "999" {
 		t.Errorf("cache did not refresh after mtime/size update: %+v err=%v", updated, err)
+	}
+}
+
+func TestIndexerRejectsOversizedYAMLFile(t *testing.T) {
+	ws := t.TempDir()
+	bigPath := filepath.Join(ws, "huge.yaml")
+	f, err := os.Create(bigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Create a sparse file > MaxYAMLFileBytes without writing 10 MiB to disk.
+	if err := f.Truncate(yamlidx.MaxYAMLFileBytes + 64); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	f.Close()
+
+	idx := yamlidx.NewIndexer()
+	if _, err := idx.LoadFile(bigPath, ws, false); err == nil {
+		t.Fatalf("expected error for YAML file exceeding MaxYAMLFileBytes")
+	}
+}
+
+func TestIndexerBoundsDeeplyNestedYAMLAndAliasExpansion(t *testing.T) {
+	ws := t.TempDir()
+
+	// 1. Deeply nested mapping (50 levels)
+	var deep strings.Builder
+	deep.WriteString("- id: 1\n  meta:\n")
+	for i := 0; i < 50; i++ {
+		deep.WriteString(strings.Repeat("  ", i+2))
+		fmt.Fprintf(&deep, "k%d:\n", i)
+	}
+	deep.WriteString(strings.Repeat("  ", 52) + "leaf: ok\n")
+	deepPath := filepath.Join(ws, "deep.yaml")
+	if err := os.WriteFile(deepPath, []byte(deep.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// 2. Alias expansion ("billion laughs" style nested anchors)
+	aliasYAML := `- id: 2
+  a0: &a0 ["x", "x", "x", "x"]
+  a1: &a1 [*a0, *a0, *a0, *a0]
+  a2: &a2 [*a1, *a1, *a1, *a1]
+  a3: &a3 [*a2, *a2, *a2, *a2]
+  a4: &a4 [*a3, *a3, *a3, *a3]
+  a5: &a5 [*a4, *a4, *a4, *a4]
+  a6: &a6 [*a5, *a5, *a5, *a5]
+  bomb: [*a6, *a6, *a6, *a6]
+`
+	aliasPath := filepath.Join(ws, "alias.yaml")
+	if err := os.WriteFile(aliasPath, []byte(aliasYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	idx := yamlidx.NewIndexer()
+
+	deepTables, err := idx.LoadFile(deepPath, ws, false)
+	if err != nil {
+		t.Fatalf("deep nested LoadFile failed: %v", err)
+	}
+	metaVal := deepTables[0].Rows[0].Values["meta"].Raw
+	if !strings.Contains(metaVal, "{…}") || len(metaVal) > 300 {
+		t.Errorf("expected bounded deep nested representation with '{…}', got len=%d val=%q", len(metaVal), metaVal)
+	}
+
+	t0 := time.Now()
+	aliasTables, err := idx.LoadFile(aliasPath, ws, false)
+	if err != nil {
+		t.Fatalf("alias YAML LoadFile failed: %v", err)
+	}
+	if time.Since(t0) > time.Second {
+		t.Errorf("alias YAML took too long: %v", time.Since(t0))
+	}
+	bombVal := aliasTables[0].Rows[0].Values["bomb"].Raw
+	if len(bombVal) > 300 || !strings.Contains(bombVal, "…") {
+		t.Errorf("expected bounded alias serialization, got len=%d val=%q", len(bombVal), bombVal)
+	}
+}
+
+func TestIndexerCacheIsBounded(t *testing.T) {
+	ws := t.TempDir()
+	idx := yamlidx.NewIndexer()
+	total := yamlidx.MaxCacheEntries + 20
+	for i := 0; i < total; i++ {
+		p := filepath.Join(ws, fmt.Sprintf("f_%04d.yaml", i))
+		if err := os.WriteFile(p, []byte(fmt.Sprintf("- id: %d\n", i)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := idx.LoadFile(p, ws, false); err != nil {
+			t.Fatalf("LoadFile %d failed: %v", i, err)
+		}
+	}
+	if got := idx.CacheLen(); got > yamlidx.MaxCacheEntries {
+		t.Errorf("cache size = %d, want <= %d", got, yamlidx.MaxCacheEntries)
 	}
 }

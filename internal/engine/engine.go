@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -99,9 +100,24 @@ func (e *Engine) getDocumentContent(absPath string) (string, error) {
 	}
 	e.mu.RUnlock()
 
-	data, err := os.ReadFile(absPath)
+	info, err := os.Stat(absPath)
 	if err != nil {
 		return "", err
+	}
+	if info.Size() > analyzer.MaxGoFileBytes {
+		return "", fmt.Errorf("Go file exceeds maximum size (%d bytes)", analyzer.MaxGoFileBytes)
+	}
+	f, err := os.Open(absPath)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, analyzer.MaxGoFileBytes+1))
+	if err != nil {
+		return "", err
+	}
+	if int64(len(data)) > analyzer.MaxGoFileBytes {
+		return "", fmt.Errorf("Go file exceeds maximum size (%d bytes)", analyzer.MaxGoFileBytes)
 	}
 	return string(data), nil
 }
@@ -156,20 +172,25 @@ func (e *Engine) prepareContext(filePath string, contentOverride *string) (*file
 		cfg, cfgDir, _ = config.Load(fileDir, wsRoot)
 	}
 
+	// Construct boundary Guard strictly from (wsRoot, modRoot); never expand guard roots with repo-local base_dir.
+	guard := boundary.New(wsRoot, modRoot)
+
 	resolvedBaseDir := ""
 	if cfg.BaseDir != "" {
+		var candBaseDir string
 		if filepath.IsAbs(cfg.BaseDir) {
-			resolvedBaseDir = cfg.BaseDir
+			candBaseDir = cfg.BaseDir
 		} else {
 			anchor := cfgDir
 			if anchor == "" {
 				anchor = wsRoot
 			}
-			resolvedBaseDir = filepath.Join(anchor, filepath.FromSlash(cfg.BaseDir))
+			candBaseDir = filepath.Join(anchor, filepath.FromSlash(cfg.BaseDir))
+		}
+		if guard.IsWithin(candBaseDir) {
+			resolvedBaseDir = normalizeAbs(candBaseDir)
 		}
 	}
-
-	guard := boundary.New(wsRoot, modRoot, resolvedBaseDir)
 
 	relBase := wsRoot
 	if modRoot != "" && isSubOrEqual(modRoot, absFile) {
@@ -253,14 +274,18 @@ func FormatListMarkdown(res *ListResult) string {
 		return ""
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "### Fixtures in `%s`\n\n", res.File)
+	fmt.Fprintf(&b, "### Fixtures in `%s`\n\n", render.SanitizeInlineCode(res.File))
 	if len(res.Fixtures) == 0 {
 		b.WriteString("_No fixtures found._\n")
 	} else {
 		b.WriteString("| table | file | rows | scope |\n")
 		b.WriteString("| :--- | :--- | :--- | :--- |\n")
 		for _, f := range res.Fixtures {
-			fmt.Fprintf(&b, "| %s | %s | %d | %s |\n", f.Table, f.Path, f.Rows, f.Scope)
+			fmt.Fprintf(&b, "| %s | %s | %d | %s |\n",
+				render.SanitizeTableCell(f.Table),
+				render.SanitizeTableCell(f.Path),
+				f.Rows,
+				render.SanitizeTableCell(f.Scope))
 		}
 	}
 	if len(res.Skipped) > 0 {

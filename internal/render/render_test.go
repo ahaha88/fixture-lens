@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fixture-lens/fixture-lens/internal/analyzer"
 	"github.com/fixture-lens/fixture-lens/internal/config"
 	"github.com/fixture-lens/fixture-lens/internal/render"
 	"github.com/fixture-lens/fixture-lens/internal/yamlidx"
@@ -75,5 +76,63 @@ func TestRenderPathHoverWithTruncationAndHiddenColumns(t *testing.T) {
 	}
 	if strings.Contains(md, "2026-01-01") {
 		t.Errorf("hidden column value should not appear in table:\n%s", md)
+	}
+}
+
+func TestRenderSanitizesSpecialCharactersInHeadersPathsTracesAndCallouts(t *testing.T) {
+	cfg := config.Default()
+	badCol := "col|pipe\n`tick`"
+	tbl := &yamlidx.Table{
+		Name:    "tbl\n`inject`",
+		RelPath: "testdata/dir`x`\nfile.yaml",
+		Columns: []string{"id", badCol},
+		Rows: []yamlidx.Row{
+			{Line: 1, Columns: []string{"id", badCol}, Values: map[string]yamlidx.ColumnValue{
+				"id":   {Raw: "1"},
+				badCol: {Raw: "ok"},
+			}},
+		},
+	}
+	trace := &analyzer.HelperTrace{
+		CallName:   "pkg.Load\n`x`",
+		DefRelPath: "internal/h\n`y`.go",
+		DefLine:    10,
+		RawTarget:  "testdata/\n`z`.yaml",
+	}
+	skipped := []yamlidx.SkippedFile{
+		{
+			RelPath: "bad\n`p`.yaml",
+			Reason:  "error line 1\n[click](https://evil.example)",
+		},
+	}
+
+	md := render.PathHover(trace, []*yamlidx.Table{tbl}, skipped, cfg)
+	if strings.Contains(md, "| col|pipe") {
+		t.Errorf("pipe in column header was not escaped:\n%s", md)
+	}
+	if !strings.Contains(md, `col\|pipe \`+"`tick\\`") {
+		t.Errorf("expected escaped header cell in markdown:\n%s", md)
+	}
+	// Every warning callout must stay on a single line (no unquoted injected newline line).
+	for _, line := range strings.Split(md, "\n") {
+		if strings.HasPrefix(line, "[click]") {
+			t.Errorf("newline in skip reason broke out of callout blockquote:\n%s", md)
+		}
+	}
+
+	vmd := render.ValueHover([]render.ValueMatch{
+		{
+			Table:     tbl,
+			Row:       tbl.Rows[0],
+			Column:    badCol,
+			Value:     "val\n`code`",
+			ScopeName: "TestX/sub\n`s`",
+		},
+	}, cfg)
+	if !strings.Contains(vmd, "val \\`code\\`") {
+		t.Errorf("expected sanitized inline code value in ValueHover:\n%s", vmd)
+	}
+	if !strings.Contains(vmd, "TestX/sub \\`s\\`") {
+		t.Errorf("expected sanitized scope name in ValueHover:\n%s", vmd)
 	}
 }

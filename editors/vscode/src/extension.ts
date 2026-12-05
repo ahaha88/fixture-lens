@@ -3,6 +3,7 @@ import { ChildProcessWithoutNullStreams, spawn } from "child_process";
 // Minimal structural typing for the VS Code host API so the extension builds cleanly without external npm packages.
 interface VSCodeModule {
   workspace: {
+    isTrusted?: boolean;
     getConfiguration(section: string): { get<T>(key: string, defaultValue: T): T };
     workspaceFolders?: ReadonlyArray<{ uri: { fsPath: string; toString(): string } }>;
     textDocuments: ReadonlyArray<VSCodeTextDocument>;
@@ -137,6 +138,9 @@ class FixtureLensLSPClient implements VSCodeDisposable {
     });
     proc.on("error", (err: Error) => {
       this.output.appendLine(`fixture-lens-lsp error: ${err.message}`);
+      this.proc = null;
+      this.initialized = false;
+      this.initPromise = null;
       this.rejectAll(err);
     });
     proc.on("exit", (code: number | null) => {
@@ -147,17 +151,23 @@ class FixtureLensLSPClient implements VSCodeDisposable {
       this.rejectAll(new Error("fixture-lens-lsp exited"));
     });
 
-    await this.request("initialize", {
-      processId: process.pid,
-      rootUri: this.workspaceRootUri || null,
-      capabilities: {
-        textDocument: {
-          hover: { contentFormat: ["markdown", "plaintext"] },
+    try {
+      await this.request("initialize", {
+        processId: process.pid,
+        rootUri: this.workspaceRootUri || null,
+        capabilities: {
+          textDocument: {
+            hover: { contentFormat: ["markdown", "plaintext"] },
+          },
         },
-      },
-    });
-    this.notify("initialized", {});
-    this.initialized = true;
+      });
+      this.notify("initialized", {});
+      this.initialized = true;
+    } catch (err) {
+      this.initialized = false;
+      this.initPromise = null;
+      throw err;
+    }
   }
 
   private rejectAll(err: Error): void {
@@ -264,7 +274,18 @@ export async function activate(context: ExtensionContext): Promise<void> {
 
   const output = vscode.window.createOutputChannel("Fixture Lens");
   const cfg = vscode.workspace.getConfiguration("fixtureLens");
-  const serverPath = cfg.get<string>("serverPath", "fixture-lens-lsp");
+  const defaultServerPath = "fixture-lens-lsp";
+  const configuredPath = cfg.get<string>("serverPath", defaultServerPath).trim();
+  let serverPath = defaultServerPath;
+  if (configuredPath && configuredPath !== defaultServerPath) {
+    if (vscode.workspace.isTrusted === true) {
+      serverPath = configuredPath;
+    } else {
+      output.appendLine(
+        `Untrusted workspace: ignoring custom fixtureLens.serverPath and using default "${defaultServerPath}".`
+      );
+    }
+  }
   const rootUri = vscode.workspace.workspaceFolders?.[0]?.uri.toString() ?? "";
 
   const client = new FixtureLensLSPClient(serverPath, rootUri, output);
@@ -319,67 +340,82 @@ export async function activate(context: ExtensionContext): Promise<void> {
     }),
     vscode.languages.registerHoverProvider(goSelector, {
       async provideHover(doc, pos) {
-        const res = await client.request<LSPHoverResult | null>("textDocument/hover", {
-          textDocument: { uri: doc.uri.toString() },
-          position: { line: pos.line, character: pos.character },
-        });
-        if (!res?.contents?.value) {
+        try {
+          const res = await client.request<LSPHoverResult | null>("textDocument/hover", {
+            textDocument: { uri: doc.uri.toString() },
+            position: { line: pos.line, character: pos.character },
+          });
+          if (!res?.contents?.value) {
+            return null;
+          }
+          const md = new vscode.MarkdownString(res.contents.value);
+          md.isTrusted = false;
+          const rng = res.range
+            ? new vscode.Range(
+                new vscode.Position(res.range.start.line, res.range.start.character),
+                new vscode.Position(res.range.end.line, res.range.end.character)
+              )
+            : undefined;
+          return new vscode.Hover(md, rng);
+        } catch (err) {
+          output.appendLine(`provideHover failed: ${err instanceof Error ? err.message : String(err)}`);
           return null;
         }
-        const md = new vscode.MarkdownString(res.contents.value);
-        md.isTrusted = false;
-        const rng = res.range
-          ? new vscode.Range(
-              new vscode.Position(res.range.start.line, res.range.start.character),
-              new vscode.Position(res.range.end.line, res.range.end.character)
-            )
-          : undefined;
-        return new vscode.Hover(md, rng);
       },
     }),
     vscode.languages.registerDefinitionProvider(goSelector, {
       async provideDefinition(doc, pos) {
-        const res = await client.request<LSPLocation | LSPLocation[] | null>("textDocument/definition", {
-          textDocument: { uri: doc.uri.toString() },
-          position: { line: pos.line, character: pos.character },
-        });
-        if (!res) {
+        try {
+          const res = await client.request<LSPLocation | LSPLocation[] | null>("textDocument/definition", {
+            textDocument: { uri: doc.uri.toString() },
+            position: { line: pos.line, character: pos.character },
+          });
+          if (!res) {
+            return null;
+          }
+          const list = Array.isArray(res) ? res : [res];
+          return list.map(
+            (loc) =>
+              new vscode.Location(
+                vscode.Uri.parse(loc.uri),
+                new vscode.Range(
+                  new vscode.Position(loc.range.start.line, loc.range.start.character),
+                  new vscode.Position(loc.range.end.line, loc.range.end.character)
+                )
+              )
+          );
+        } catch (err) {
+          output.appendLine(`provideDefinition failed: ${err instanceof Error ? err.message : String(err)}`);
           return null;
         }
-        const list = Array.isArray(res) ? res : [res];
-        return list.map(
-          (loc) =>
-            new vscode.Location(
-              vscode.Uri.parse(loc.uri),
-              new vscode.Range(
-                new vscode.Position(loc.range.start.line, loc.range.start.character),
-                new vscode.Position(loc.range.end.line, loc.range.end.character)
-              )
-            )
-        );
       },
     }),
     vscode.languages.registerInlayHintsProvider(goSelector, {
       async provideInlayHints(doc, range) {
-        const res = await client.request<LSPInlayHintResult[] | null>("textDocument/inlayHint", {
-          textDocument: { uri: doc.uri.toString() },
-          range: {
-            start: { line: range.start.line, character: range.start.character },
-            end: { line: range.end.line, character: range.end.character },
-          },
-        });
-        if (!res || res.length === 0) {
+        try {
+          const res = await client.request<LSPInlayHintResult[] | null>("textDocument/inlayHint", {
+            textDocument: { uri: doc.uri.toString() },
+            range: {
+              start: { line: range.start.line, character: range.start.character },
+              end: { line: range.end.line, character: range.end.character },
+            },
+          });
+          if (!res || res.length === 0) {
+            return [];
+          }
+          return res.map((h) => {
+            const hint = new vscode.InlayHint(
+              new vscode.Position(h.position.line, h.position.character),
+              h.label
+            );
+            hint.paddingLeft = h.paddingLeft ?? true;
+            hint.paddingRight = h.paddingRight ?? false;
+            return hint;
+          });
+        } catch (err) {
+          output.appendLine(`provideInlayHints failed: ${err instanceof Error ? err.message : String(err)}`);
           return [];
         }
-        return res.map((h) => {
-          const hint = new vscode.InlayHint(
-            new vscode.Position(h.position.line, h.position.character),
-            h.label
-          );
-          hint.paddingLeft = h.paddingLeft ?? true;
-          hint.paddingRight = h.paddingRight ?? false;
-          return hint;
-        });
       },
     })
   );

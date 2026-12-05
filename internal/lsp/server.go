@@ -394,12 +394,38 @@ func (s *Server) sendError(id json.RawMessage, code int, message string) error {
 	})
 }
 
-const maxFrameBytes = 32 << 20 // 32 MiB defensive cap for LSP Content-Length
+const (
+	maxFrameBytes      = 32 << 20 // 32 MiB defensive cap for LSP Content-Length
+	maxHeaderLineBytes = 8 << 10  // 8 KiB defensive cap for a single LSP header line
+	maxHeaderLines     = 64
+)
+
+func (s *Server) readHeaderLine() (string, error) {
+	var buf []byte
+	for {
+		chunk, err := s.reader.ReadSlice('\n')
+		if len(buf)+len(chunk) > maxHeaderLineBytes {
+			return "", fmt.Errorf("LSP header line exceeds maximum length (%d bytes)", maxHeaderLineBytes)
+		}
+		buf = append(buf, chunk...)
+		if err == nil {
+			return string(buf), nil
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		if errors.Is(err, io.EOF) && len(buf) > 0 {
+			return "", io.ErrUnexpectedEOF
+		}
+		return "", err
+	}
+}
 
 func (s *Server) readFrame() ([]byte, error) {
 	contentLen := -1
+	headerCount := 0
 	for {
-		line, err := s.reader.ReadString('\n')
+		line, err := s.readHeaderLine()
 		if err != nil {
 			return nil, err
 		}
@@ -408,19 +434,30 @@ func (s *Server) readFrame() ([]byte, error) {
 			if contentLen >= 0 {
 				break
 			}
+			if headerCount > 0 {
+				return nil, errors.New("LSP frame missing Content-Length header")
+			}
 			continue
+		}
+		headerCount++
+		if headerCount > maxHeaderLines {
+			return nil, fmt.Errorf("LSP frame exceeds maximum header count (%d)", maxHeaderLines)
 		}
 		colon := strings.IndexByte(line, ':')
 		if colon <= 0 {
-			continue
+			return nil, fmt.Errorf("malformed LSP header line")
 		}
 		name := strings.ToLower(strings.TrimSpace(line[:colon]))
 		val := strings.TrimSpace(line[colon+1:])
 		if name == "content-length" {
 			n, err := strconv.Atoi(val)
-			if err == nil && n >= 0 && n <= maxFrameBytes {
-				contentLen = n
+			if err != nil || n < 0 {
+				return nil, fmt.Errorf("invalid LSP Content-Length %q", val)
 			}
+			if n > maxFrameBytes {
+				return nil, fmt.Errorf("LSP Content-Length %d exceeds maximum (%d bytes)", n, maxFrameBytes)
+			}
+			contentLen = n
 		}
 	}
 

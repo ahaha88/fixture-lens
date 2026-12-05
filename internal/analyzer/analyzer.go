@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -14,6 +15,11 @@ import (
 	"time"
 
 	"github.com/fixture-lens/fixture-lens/internal/config"
+)
+
+const (
+	MaxGoFileBytes    = 16 << 20 // 16 MiB defensive cap for Go source files
+	MaxGoCacheEntries = 512
 )
 
 type Position struct {
@@ -126,6 +132,7 @@ type valueToken struct {
 }
 
 type parsedGoCacheEntry struct {
+	seq     uint64
 	modTime time.Time
 	size    int64
 	fset    *token.FileSet
@@ -138,6 +145,7 @@ type Analyzer struct {
 	cfg        *config.Config
 
 	mu      sync.RWMutex
+	seq     uint64
 	goCache map[string]parsedGoCacheEntry
 }
 
@@ -168,15 +176,30 @@ func (a *Analyzer) getConfig() *config.Config {
 	return a.cfg
 }
 
+// GoCacheLen returns the number of cached parsed Go AST entries.
+func (a *Analyzer) GoCacheLen() int {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return len(a.goCache)
+}
+
 // AnalyzeFile parses the given Go file content and extracts scopes, fixture loads (including cross-package helpers),
 // and value tokens for hover/definition lookup. Resilient to syntax errors (NFR-006).
 func (a *Analyzer) AnalyzeFile(filePath, content string) *FileAnalysis {
+	return a.analyzeFile(filePath, content, true)
+}
+
+func (a *Analyzer) analyzeFile(filePath, content string, scanSiblingTestMain bool) *FileAnalysis {
 	res := &FileAnalysis{
 		FilePath:   filePath,
 		Content:    content,
 		Lines:      strings.Split(content, "\n"),
 		PackageEnv: make(map[string]string),
 		scopeByID:  make(map[int]*Scope),
+	}
+
+	if int64(len(content)) > MaxGoFileBytes {
+		return res
 	}
 
 	fset := token.NewFileSet()
@@ -217,13 +240,13 @@ func (a *Analyzer) AnalyzeFile(filePath, content string) *FileAnalysis {
 		a.analyzeBlock(res, fset, fileDir, imports, fn.Body, sc, &nextScopeID)
 	}
 
-	// Collect TestMain loads from current file or sibling *_test.go files.
+	// Collect TestMain loads from current file or sibling *_test.go files (non-recursive).
 	for _, ld := range res.Loads {
 		if sc := res.scopeByID[ld.ScopeID]; sc != nil && sc.IsTestMain {
 			res.MainLoads = append(res.MainLoads, ld)
 		}
 	}
-	if len(res.MainLoads) == 0 {
+	if scanSiblingTestMain && len(res.MainLoads) == 0 {
 		res.MainLoads = a.collectSiblingTestMainLoads(fileDir, filePath)
 	}
 
@@ -665,26 +688,34 @@ func (a *Analyzer) collectSiblingTestMainLoads(dir, currentFile string) []*Fixtu
 		if filepath.Clean(full) == filepath.Clean(currentFile) {
 			continue
 		}
-		fset, f := a.parseGoFileCached(full)
+		resolved, ok := a.resolveAllowedGoFile(full, dir)
+		if !ok {
+			continue
+		}
+		_, f := a.parseGoFileCached(resolved)
 		if f == nil {
 			continue
 		}
+		hasTestMain := false
 		for _, decl := range f.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Name == nil || fn.Name.Name != "TestMain" || fn.Body == nil {
-				continue
+			if ok && fn.Name != nil && fn.Name.Name == "TestMain" && fn.Body != nil {
+				hasTestMain = true
+				break
 			}
-			data, err := os.ReadFile(full)
-			if err != nil {
-				continue
+		}
+		if !hasTestMain {
+			continue
+		}
+		data, err := readGoFileLimited(resolved, MaxGoFileBytes)
+		if err != nil {
+			continue
+		}
+		subRes := a.analyzeFile(resolved, string(data), false)
+		for _, ld := range subRes.Loads {
+			if sc := subRes.scopeByID[ld.ScopeID]; sc != nil && sc.IsTestMain {
+				out = append(out, ld)
 			}
-			subRes := a.AnalyzeFile(full, string(data))
-			for _, ld := range subRes.Loads {
-				if sc := subRes.scopeByID[ld.ScopeID]; sc != nil && sc.IsTestMain {
-					out = append(out, ld)
-				}
-			}
-			_ = fset
 		}
 	}
 	return out
@@ -724,23 +755,36 @@ func (a *Analyzer) findFuncDeclInDir(dir, funcName string, includeTestFiles bool
 }
 
 func (a *Analyzer) parseGoFileCached(absPath string) (*token.FileSet, *ast.File) {
-	info, err := os.Stat(absPath)
-	if err != nil || info.IsDir() {
+	resolved, ok := a.resolveAllowedGoFile(absPath, filepath.Dir(absPath))
+	if !ok {
+		return nil, nil
+	}
+	info, err := os.Stat(resolved)
+	if err != nil || info.IsDir() || info.Size() > MaxGoFileBytes {
 		return nil, nil
 	}
 
 	a.mu.RLock()
-	if entry, ok := a.goCache[absPath]; ok && entry.modTime.Equal(info.ModTime()) && entry.size == info.Size() {
+	if entry, ok := a.goCache[resolved]; ok && entry.modTime.Equal(info.ModTime()) && entry.size == info.Size() {
 		a.mu.RUnlock()
 		return entry.fset, entry.file
 	}
 	a.mu.RUnlock()
 
+	data, err := readGoFileLimited(resolved, MaxGoFileBytes)
+	if err != nil {
+		return nil, nil
+	}
 	fset := token.NewFileSet()
-	file, _ := parser.ParseFile(fset, absPath, nil, parser.ParseComments|parser.AllErrors)
+	file, _ := parser.ParseFile(fset, resolved, data, parser.ParseComments|parser.AllErrors)
 
 	a.mu.Lock()
-	a.goCache[absPath] = parsedGoCacheEntry{
+	if _, exists := a.goCache[resolved]; !exists && len(a.goCache) >= MaxGoCacheEntries {
+		evictOldestGoCacheEntry(a.goCache)
+	}
+	a.seq++
+	a.goCache[resolved] = parsedGoCacheEntry{
+		seq:     a.seq,
 		modTime: info.ModTime(),
 		size:    info.Size(),
 		fset:    fset,
@@ -748,6 +792,82 @@ func (a *Analyzer) parseGoFileCached(absPath string) (*token.FileSet, *ast.File)
 	}
 	a.mu.Unlock()
 	return fset, file
+}
+
+func (a *Analyzer) resolveAllowedGoFile(absPath, fallbackRoot string) (string, bool) {
+	root := a.moduleRoot
+	if root == "" {
+		root = fallbackRoot
+	}
+	if root == "" || absPath == "" {
+		return "", false
+	}
+	rootAbs, err := filepath.Abs(root)
+	if err != nil {
+		return "", false
+	}
+	rootResolved, err := filepath.EvalSymlinks(rootAbs)
+	if err != nil {
+		return "", false
+	}
+	targetAbs, err := filepath.Abs(absPath)
+	if err != nil {
+		return "", false
+	}
+	targetResolved, err := filepath.EvalSymlinks(targetAbs)
+	if err != nil {
+		return "", false
+	}
+	rel, err := filepath.Rel(rootResolved, targetResolved)
+	if err != nil {
+		return "", false
+	}
+	if rel != "." && (rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator))) {
+		return "", false
+	}
+	return targetResolved, true
+}
+
+func readGoFileLimited(path string, maxBytes int64) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if info.IsDir() {
+		return nil, os.ErrInvalid
+	}
+	if info.Size() > maxBytes {
+		return nil, io.ErrShortBuffer
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, io.ErrShortBuffer
+	}
+	return data, nil
+}
+
+func evictOldestGoCacheEntry(cache map[string]parsedGoCacheEntry) {
+	var oldestKey string
+	var oldestSeq uint64
+	first := true
+	for k, v := range cache {
+		if first || v.seq < oldestSeq {
+			oldestKey = k
+			oldestSeq = v.seq
+			first = false
+		}
+	}
+	if !first {
+		delete(cache, oldestKey)
+	}
 }
 
 func (a *Analyzer) collectPackageEnv(dir, currentFile string, currentAST *ast.File) map[string]string {
@@ -1136,13 +1256,15 @@ func isWithinDir(root, target string) bool {
 	if err1 != nil || err2 != nil {
 		return false
 	}
-	if rr, err := filepath.EvalSymlinks(r); err == nil {
-		r = rr
+	rr, err := filepath.EvalSymlinks(r)
+	if err != nil {
+		return false
 	}
-	if rt, err := filepath.EvalSymlinks(t); err == nil {
-		t = rt
+	rt, err := filepath.EvalSymlinks(t)
+	if err != nil {
+		return false
 	}
-	rel, err := filepath.Rel(r, t)
+	rel, err := filepath.Rel(rr, rt)
 	if err != nil {
 		return false
 	}

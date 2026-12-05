@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/fixture-lens/fixture-lens/internal/config"
@@ -101,5 +102,63 @@ func TestDefaultMatchesColumnExcludesHidden(t *testing.T) {
 	}
 	if cfg.MatchesColumn("created_at") || cfg.MatchesColumn("updated_at") || cfg.MatchesColumn("deleted_at") {
 		t.Errorf("default config must exclude hidden columns from matching")
+	}
+}
+
+func TestLoadAbortsWhenStartDirOutsideStopDirAndBlocksSymlinkEscape(t *testing.T) {
+	parentRaw := t.TempDir()
+	parent, err := filepath.EvalSymlinks(parentRaw)
+	if err != nil {
+		parent = parentRaw
+	}
+	// Place a config in parent outside ws
+	parentCfg := filepath.Join(parent, ".fixture-lens.yaml")
+	if err := os.WriteFile(parentCfg, []byte("max_rows: 42\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ws := filepath.Join(parent, "ws")
+	otherDir := filepath.Join(parent, "other", "sub")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(otherDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. startDir outside stopDir must abort immediately instead of walking up to parentCfg
+	cfg, cfgDir, err := config.Load(otherDir, ws)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfgDir != "" || cfg.MaxRows != config.DefaultMaxRows {
+		t.Errorf("expected default config when startDir outside stopDir, got cfgDir=%q MaxRows=%d", cfgDir, cfg.MaxRows)
+	}
+
+	// 2. Symlinked .fixture-lens.yaml inside ws pointing to parentCfg outside ws must be ignored
+	linkCfg := filepath.Join(ws, ".fixture-lens.yaml")
+	if err := os.Symlink(parentCfg, linkCfg); err != nil {
+		t.Fatal(err)
+	}
+	cfg2, cfgDir2, err := config.Load(ws, ws)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfgDir2 != "" || cfg2.MaxRows != config.DefaultMaxRows {
+		t.Errorf("expected symlinked out-of-boundary config ignored, got cfgDir=%q MaxRows=%d", cfgDir2, cfg2.MaxRows)
+	}
+}
+
+func TestLoadRejectsOversizedConfigFile(t *testing.T) {
+	dir := t.TempDir()
+	oversized := "# " + strings.Repeat("a", int(config.MaxConfigFileBytes)+128) + "\nmax_rows: 3\n"
+	if err := os.WriteFile(filepath.Join(dir, ".fixture-lens.yaml"), []byte(oversized), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, err := config.Load(dir, dir)
+	if err == nil {
+		t.Fatalf("expected error for oversized .fixture-lens.yaml")
+	}
+	if cfg.MaxRows != config.DefaultMaxRows {
+		t.Errorf("expected fallback to default MaxRows=%d, got %d", config.DefaultMaxRows, cfg.MaxRows)
 	}
 }

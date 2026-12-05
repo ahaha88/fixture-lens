@@ -2,6 +2,8 @@ package config
 
 import (
 	"bufio"
+	"fmt"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -17,6 +19,7 @@ const (
 	MaxRelationHopLimit = 3
 	DefaultHelperDepth  = 3
 	MaxHelperDepthLimit = 5
+	MaxConfigFileBytes  = 1 << 20 // 1 MiB defensive cap for .fixture-lens.yaml
 )
 
 type CustomLoader struct {
@@ -110,7 +113,7 @@ func Load(startDir, stopDir string) (*Config, string, error) {
 	if cfgPath == "" {
 		return Default(), "", nil
 	}
-	data, err := os.ReadFile(cfgPath)
+	data, err := readFileLimited(cfgPath, MaxConfigFileBytes)
 	if err != nil {
 		return Default(), filepath.Dir(cfgPath), err
 	}
@@ -119,6 +122,29 @@ func Load(startDir, stopDir string) (*Config, string, error) {
 		return Default(), filepath.Dir(cfgPath), err
 	}
 	return cfg, filepath.Dir(cfgPath), nil
+}
+
+func readFileLimited(path string, maxBytes int64) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > maxBytes {
+		return nil, fmt.Errorf("config file exceeds maximum size (%d bytes)", maxBytes)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, fmt.Errorf("config file exceeds maximum size (%d bytes)", maxBytes)
+	}
+	return data, nil
 }
 
 // Parse unmarshals YAML bytes into Config with defaults and limit clamping applied.
@@ -197,14 +223,27 @@ func splitTableColumn(spec string) (string, string, bool) {
 
 func findConfigFile(startDir, stopDir string) string {
 	dir := cleanAbs(startDir)
+	if dir == "" {
+		return ""
+	}
 	stop := ""
 	if stopDir != "" {
 		stop = cleanAbs(stopDir)
+		if !isSubOrEqual(stop, dir) {
+			return ""
+		}
 	}
 	for {
 		cand := filepath.Join(dir, ConfigFileName)
 		if info, err := os.Stat(cand); err == nil && !info.IsDir() {
-			return cand
+			if stop != "" {
+				resolved, err := filepath.EvalSymlinks(cand)
+				if err == nil && isSubOrEqual(stop, resolved) {
+					return resolved
+				}
+			} else {
+				return cand
+			}
 		}
 		if stop != "" && dir == stop {
 			break
@@ -216,6 +255,17 @@ func findConfigFile(startDir, stopDir string) string {
 		dir = parent
 	}
 	return ""
+}
+
+func isSubOrEqual(root, target string) bool {
+	if root == "" || target == "" {
+		return false
+	}
+	rel, err := filepath.Rel(root, target)
+	if err != nil {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 
 // FindModule walks upward from startDir looking for go.mod and returns (moduleRoot, modulePath).

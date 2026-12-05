@@ -2,6 +2,7 @@ package lsp_test
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -154,5 +155,44 @@ func TestLSP(t *testing.T) {
 
 	if err := <-done; err != nil {
 		t.Fatalf("server exited with error: %v", err)
+	}
+}
+
+func TestLSPServerRejectsMalformedAndOversizedFrames(t *testing.T) {
+	cases := []struct {
+		name  string
+		input string
+	}{
+		{
+			name:  "non_numeric_content_length",
+			input: "Content-Length: notanumber\r\n\r\n{}",
+		},
+		{
+			name:  "negative_content_length",
+			input: "Content-Length: -10\r\n\r\n{}",
+		},
+		{
+			name:  "oversized_content_length",
+			input: "Content-Length: 999999999\r\n\r\n{}",
+		},
+		{
+			name:  "missing_content_length",
+			input: "Content-Type: application/vscode-jsonrpc; charset=utf-8\r\n\r\n{}",
+		},
+		{
+			name:  "oversized_header_line",
+			input: "X-Pad: " + strings.Repeat("a", 9000) + "\r\nContent-Length: 2\r\n\r\n{}",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			srv := lsp.NewServer(strings.NewReader(tc.input), &out)
+			err := srv.Run()
+			if err == nil {
+				t.Fatalf("expected framing error for %s, got nil", tc.name)
+			}
+		})
 	}
 }

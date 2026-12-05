@@ -61,7 +61,10 @@ func PathHover(trace *analyzer.HelperTrace, tables []*yamlidx.Table, skipped []y
 
 	if trace != nil {
 		fmt.Fprintf(&b, "_Resolved via helper `%s` (`%s:L%d`) → `%s`_\n\n",
-			trace.CallName, trace.DefRelPath, trace.DefLine, trace.RawTarget)
+			SanitizeInlineCode(trace.CallName),
+			SanitizeInlineCode(trace.DefRelPath),
+			trace.DefLine,
+			SanitizeInlineCode(trace.RawTarget))
 	}
 
 	for _, tbl := range sorted {
@@ -97,11 +100,17 @@ func ValueHover(matches []ValueMatch, cfg *config.Config) string {
 	var sections []string
 	for _, m := range matches {
 		var b strings.Builder
-		fmt.Fprintf(&b, "### Match: `%s` (`%s` = `%s`, L%d)\n", m.Table.Name, m.Column, escapeInlineCode(m.Value), m.Row.Line)
+		fmt.Fprintf(&b, "### Match: `%s` (`%s` = `%s`, L%d)\n",
+			SanitizeInlineCode(m.Table.Name),
+			SanitizeInlineCode(m.Column),
+			SanitizeInlineCode(m.Value),
+			m.Row.Line)
 		if m.ScopeName != "" {
-			fmt.Fprintf(&b, "_File: `%s` (scope: `%s`)_\n\n", m.Table.RelPath, m.ScopeName)
+			fmt.Fprintf(&b, "_File: `%s` (scope: `%s`)_\n\n",
+				SanitizeInlineCode(m.Table.RelPath),
+				SanitizeInlineCode(m.ScopeName))
 		} else {
-			fmt.Fprintf(&b, "_File: `%s`_\n\n", m.Table.RelPath)
+			fmt.Fprintf(&b, "_File: `%s`_\n\n", SanitizeInlineCode(m.Table.RelPath))
 		}
 
 		visCols, _ := visibleColumns(m.Table.Columns, cfg)
@@ -109,13 +118,13 @@ func ValueHover(matches []ValueMatch, cfg *config.Config) string {
 
 		for _, rel := range m.Related {
 			fmt.Fprintf(&b, "\n\n#### Related: `%s` ← `%s.%s → %s.%s` [%s] (%s)\n",
-				rel.TargetTable.Name,
-				rel.FromTable, rel.FromColumn,
-				rel.ToTable, rel.ToColumn,
-				rel.SourceLabel,
+				SanitizeInlineCode(rel.TargetTable.Name),
+				SanitizeInlineCode(rel.FromTable), SanitizeInlineCode(rel.FromColumn),
+				SanitizeInlineCode(rel.ToTable), SanitizeInlineCode(rel.ToColumn),
+				sanitizePlainText(rel.SourceLabel),
 				rowCountLabel(len(rel.Rows)),
 			)
-			fmt.Fprintf(&b, "_File: `%s`_\n\n", rel.TargetTable.RelPath)
+			fmt.Fprintf(&b, "_File: `%s`_\n\n", SanitizeInlineCode(rel.TargetTable.RelPath))
 
 			relVisCols, _ := visibleColumns(rel.TargetTable.Columns, cfg)
 			shown := rel.Rows
@@ -143,13 +152,13 @@ func FormatWarningCallout(sk yamlidx.SkippedFile) string {
 		if target == "" {
 			target = sk.RelPath
 		}
-		return fmt.Sprintf("> ⚠️ Blocked path `%s`: outside workspace/module boundary (NFR-003)", target)
+		return fmt.Sprintf("> ⚠️ Blocked path `%s`: outside workspace/module boundary (NFR-003)", SanitizeInlineCode(target))
 	}
 	target := sk.RelPath
 	if target == "" {
 		target = sk.RawPath
 	}
-	return fmt.Sprintf("> ⚠️ Skipped `%s`: %s", target, sk.Reason)
+	return fmt.Sprintf("> ⚠️ Skipped `%s`: %s", SanitizeInlineCode(target), sanitizePlainText(sk.Reason))
 }
 
 // FormatInlayHint formats the end-of-line summary per ui-contract.md §3.
@@ -164,7 +173,7 @@ func FormatInlayHint(tables []*yamlidx.Table, hasSkipped bool) string {
 		if t == nil || len(t.Rows) == 0 {
 			continue
 		}
-		items = append(items, item{name: t.Name, rows: len(t.Rows)})
+		items = append(items, item{name: flattenNewlines(t.Name), rows: len(t.Rows)})
 	}
 	if len(items) == 0 {
 		return ""
@@ -198,15 +207,15 @@ func renderFixtureTableSection(tbl *yamlidx.Table, cfg *config.Config) string {
 	var b strings.Builder
 	visCols, hiddenPresent := visibleColumns(tbl.Columns, cfg)
 
-	fmt.Fprintf(&b, "### Fixture: `%s` (%s)\n", tbl.Name, rowCountLabel(len(tbl.Rows)))
+	fmt.Fprintf(&b, "### Fixture: `%s` (%s)\n", SanitizeInlineCode(tbl.Name), rowCountLabel(len(tbl.Rows)))
 	if len(hiddenPresent) > 0 {
 		quoted := make([]string, len(hiddenPresent))
 		for i, h := range hiddenPresent {
-			quoted[i] = "`" + h + "`"
+			quoted[i] = "`" + SanitizeInlineCode(h) + "`"
 		}
-		fmt.Fprintf(&b, "_File: `%s` — hidden: %s_\n\n", tbl.RelPath, strings.Join(quoted, ", "))
+		fmt.Fprintf(&b, "_File: `%s` — hidden: %s_\n\n", SanitizeInlineCode(tbl.RelPath), strings.Join(quoted, ", "))
 	} else {
-		fmt.Fprintf(&b, "_File: `%s`_\n\n", tbl.RelPath)
+		fmt.Fprintf(&b, "_File: `%s`_\n\n", SanitizeInlineCode(tbl.RelPath))
 	}
 
 	if len(tbl.Rows) == 0 {
@@ -242,7 +251,9 @@ func visibleColumns(cols []string, cfg *config.Config) (visible []string, hidden
 func writeGFMTable(b *strings.Builder, cols []string, rows []yamlidx.Row) {
 	headers := make([]string, 0, len(cols)+1)
 	headers = append(headers, "line")
-	headers = append(headers, cols...)
+	for _, col := range cols {
+		headers = append(headers, SanitizeTableCell(col))
+	}
 
 	b.WriteString("| " + strings.Join(headers, " | ") + " |\n")
 	seps := make([]string, len(headers))
@@ -273,6 +284,27 @@ func rowCountLabel(n int) string {
 	return fmt.Sprintf("%d rows", n)
 }
 
-func escapeInlineCode(s string) string {
+func flattenNewlines(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	s = strings.ReplaceAll(s, "\r", " ")
+	return s
+}
+
+// SanitizeInlineCode normalizes newlines to spaces and escapes backticks inside Markdown inline code spans.
+func SanitizeInlineCode(s string) string {
+	s = flattenNewlines(s)
+	return strings.ReplaceAll(s, "`", "\\`")
+}
+
+// SanitizeTableCell normalizes newlines and escapes pipes and backticks inside GFM Markdown table cells/headers.
+func SanitizeTableCell(s string) string {
+	s = flattenNewlines(s)
+	s = strings.ReplaceAll(s, "|", `\|`)
+	return strings.ReplaceAll(s, "`", "\\`")
+}
+
+func sanitizePlainText(s string) string {
+	s = flattenNewlines(s)
 	return strings.ReplaceAll(s, "`", "\\`")
 }
