@@ -1,0 +1,11 @@
+id = "fixture-lens"
+name = "Fixture Lens"
+version = "0.1.0"
+schema_version = 1
+authors = ["fixture-lens"]
+description = "Inline Go testfixtures preview, FK lookup, inlay hints, and YAML go-to-definition alongside gopls"
+repository = "https://github.com/fixture-lens/fixture-lens"
+
+[language_servers.fixture-lens-lsp]
+name = "Fixture Lens"
+languages = ["Go"]

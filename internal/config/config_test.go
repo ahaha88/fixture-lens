@@ -30,7 +30,11 @@ func TestDefaultConfig(t *testing.T) {
 }
 
 func TestLoadFromParentDirAndClampLimits(t *testing.T) {
-	dir := t.TempDir()
+	rawDir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(rawDir)
+	if err != nil {
+		dir = rawDir
+	}
 	subDir := filepath.Join(dir, "pkg", "sub")
 	if err := os.MkdirAll(subDir, 0o755); err != nil {
 		t.Fatal(err)
