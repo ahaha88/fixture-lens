@@ -437,8 +437,8 @@ func TestB(t *testing.T) {
 		testfixtures.Database(db),
 		testfixtures.Files("testdata/b/users.yaml"),
 	)
-	bUser := 103
-	_ = bUser
+	testBUser := 103
+	_ = testBUser
 }
 `
 
@@ -508,10 +508,10 @@ func TestB(t *testing.T) {
 	}
 
 	// Inside TestB: 103 sees BobFromB ONLY (no AliceFromA)
-	l, c = findTokenPos(t, scopeTestGo, `bUser := 103`, `103`)
+	l, c = findTokenPos(t, scopeTestGo, `testBUser := 103`, `103`)
 	h, raw = clientA.hover(scopeFile, l, c)
 	if h == nil {
-		t.Fatalf("expected hover on bUser=103 inside TestB, got nil (raw=%s)", string(raw))
+		t.Fatalf("expected hover on testBUser=103 inside TestB, got nil (raw=%s)", string(raw))
 	}
 	if !strings.Contains(h.Contents.Value, "BobFromB") || strings.Contains(h.Contents.Value, "AliceFromA") {
 		t.Errorf("expected BobFromB only in TestB hover:\n%s", h.Contents.Value)
