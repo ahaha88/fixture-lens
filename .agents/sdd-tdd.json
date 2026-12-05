@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "project": "fixture-lens",
+  "mode": "full",
+  "stack": "go-polyglot",
+  "cost_sensitive": false,
+  "max_audit_rounds": 3,
+  "acceptance_test_dir": "tests/acceptance",
+  "protected_paths": [
+    "docs/sdd/scenarios.md",
+    "tests/acceptance"
+  ],
+  "ui": {
+    "prototype_engine": "html",
+    "figma_mcp_server": "",
+    "figma_url": ""
+  },
+  "commands": {
+    "build": "go build ./...",
+    "unit_test": "go test ./...",
+    "acceptance_test": "go test -v ./tests/acceptance/...",
+    "lint": "go vet ./..."
+  },
+  "obsidian_project_note": "/Users/oreore/work/obsidian-vault/02_Wiki/projects/fixture-lens.md",
+  "notes": "Go LSP core (fixture-lens-lsp) + VS Code extension (TypeScript) + Zed extension (Rust/Wasm). Gate 2 uses a standalone local HTML prototype without Figma MCP export."
+}

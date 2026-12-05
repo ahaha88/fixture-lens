@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "project": "fixture-lens",
+  "title": "fixture-lens",
+  "mode": "full",
+  "phase": "init",
+  "updated_at": "2026-12-05T19:38:00+09:00",
+  "gates": {
+    "spec": "pending",
+    "figma": "pending",
+    "scenarios": "pending"
+  },
+  "links": {
+    "spec": "docs/sdd/spec.md",
+    "ui_contract": "docs/sdd/ui-contract.md",
+    "scenarios": "docs/sdd/scenarios.md",
+    "figma_url": ""
+  },
+  "verification": {
+    "tests_passed": false,
+    "code_review_passed": false,
+    "security_audit_passed": false,
+    "cost_audit": "skipped",
+    "scenario_results": []
+  }
+}

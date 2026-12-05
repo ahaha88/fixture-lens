@@ -1,0 +1,20 @@
+# SDD transient state (never commit)
+.agents/sdd-state.json
+
+# OS
+.DS_Store
+
+# Go
+bin/
+coverage.out
+*.test
+
+# Node / VS Code extension
+node_modules/
+dist/
+out/
+*.vsix
+
+# Rust / Zed extension
+target/
+*.wasm
