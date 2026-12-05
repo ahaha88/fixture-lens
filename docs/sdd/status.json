@@ -3,8 +3,8 @@
   "project": "fixture-lens",
   "title": "fixture-lens",
   "mode": "full",
-  "phase": "gate3_approved",
-  "updated_at": "2026-12-05T20:17:00+09:00",
+  "phase": "done",
+  "updated_at": "2026-12-05T21:17:00+09:00",
   "gates": {
     "spec": "approved",
     "figma": "approved",
@@ -17,10 +17,25 @@
     "figma_url": ""
   },
   "verification": {
-    "tests_passed": false,
-    "code_review_passed": false,
-    "security_audit_passed": false,
+    "tests_passed": true,
+    "code_review_passed": true,
+    "security_audit_passed": true,
     "cost_audit": "skipped",
-    "scenario_results": []
+    "scenario_results": [
+      { "id": "SCEN-001", "boundary": "automated-mock-boundary", "status": "passed" },
+      { "id": "SCEN-002", "boundary": "automated-mock-boundary", "status": "passed" },
+      { "id": "SCEN-003", "boundary": "automated-mock-boundary", "status": "passed" },
+      { "id": "SCEN-004", "boundary": "automated-mock-boundary", "status": "passed" },
+      { "id": "SCEN-005", "boundary": "automated-mock-boundary", "status": "passed" },
+      { "id": "SCEN-006", "boundary": "automated-mock-boundary", "status": "passed" },
+      { "id": "SCEN-007", "boundary": "automated-mock-boundary", "status": "passed" },
+      { "id": "SCEN-008", "boundary": "automated-mock-boundary", "status": "passed" },
+      { "id": "SCEN-009", "boundary": "automated-mock-boundary", "status": "passed" },
+      { "id": "SCEN-010", "boundary": "automated-mock-boundary", "status": "passed" },
+      { "id": "SCEN-011", "boundary": "automated-mock-boundary", "status": "passed" },
+      { "id": "SCEN-012", "boundary": "automated-mock-boundary", "status": "passed" },
+      { "id": "SCEN-013", "boundary": "manual-device-smoke", "status": "pending_manual" },
+      { "id": "SCEN-014", "boundary": "manual-device-smoke", "status": "pending_manual" }
+    ]
   }
 }
