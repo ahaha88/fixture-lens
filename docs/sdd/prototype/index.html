@@ -1,0 +1,2369 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="vscode">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>fixture-lens — Gate 2 Interactive Prototype (Phase 1 MVP)</title>
+<style>
+  :root {
+    --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+    --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --radius-lg: 8px;
+    --shadow-popover: 0 14px 36px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+
+  /* VS Code Dark+ */
+  html[data-theme="vscode"] {
+    --bg-app: #181818;
+    --bg-editor: #1e1e1e;
+    --bg-surface: #252526;
+    --bg-elevated: #2d2d30;
+    --bg-titlebar: #323233;
+    --bg-tab-inactive: #2d2d2d;
+    --bg-tab-active: #1e1e1e;
+    --bg-statusbar: #007acc;
+    --fg-statusbar: #ffffff;
+    --bg-hover: #252526;
+    --border-hover: #454545;
+    --border-subtle: #333336;
+    --border-strong: #47474b;
+    --text-primary: #d4d4d4;
+    --text-secondary: #a9a9a9;
+    --text-muted: #7a7a7a;
+    --accent: #007acc;
+    --accent-bright: #3794ff;
+    --accent-soft: rgba(55, 148, 255, 0.16);
+    --inlay-bg: rgba(110, 118, 129, 0.16);
+    --inlay-fg: #9a9fa6;
+    --inlay-border: rgba(110, 118, 129, 0.3);
+    --token-bg: rgba(55, 148, 255, 0.12);
+    --token-bg-hover: rgba(55, 148, 255, 0.24);
+    --token-underline: rgba(55, 148, 255, 0.65);
+    --token-warn-bg: rgba(244, 135, 113, 0.15);
+    --token-warn-underline: rgba(244, 135, 113, 0.78);
+    --token-gopls-bg: rgba(106, 153, 85, 0.12);
+    --token-gopls-underline: rgba(106, 153, 85, 0.55);
+    --line-active: rgba(255, 255, 255, 0.045);
+    --match-line-bg: rgba(234, 179, 8, 0.17);
+    --match-line-border: #eab308;
+    --syn-kw: #569cd6;
+    --syn-ctrl: #c586c0;
+    --syn-fn: #dcdcaa;
+    --syn-type: #4ec9b0;
+    --syn-str: #ce9178;
+    --syn-num: #b5cea8;
+    --syn-cmt: #6a9955;
+    --syn-key: #9cdcfe;
+    --syn-var: #9cdcfe;
+    --sem-success: #4ec9b0;
+    --sem-warn: #e5c07b;
+    --sem-error: #f48771;
+    --sem-fk: #c586c0;
+    --sem-p2: #a78bfa;
+  }
+
+  /* Zed One Dark */
+  html[data-theme="zed"] {
+    --bg-app: #1b1f25;
+    --bg-editor: #282c33;
+    --bg-surface: #21252b;
+    --bg-elevated: #2f343e;
+    --bg-titlebar: #21252b;
+    --bg-tab-inactive: #21252b;
+    --bg-tab-active: #282c33;
+    --bg-statusbar: #21252b;
+    --fg-statusbar: #abb2bf;
+    --bg-hover: #21252b;
+    --border-hover: #414857;
+    --border-subtle: #343944;
+    --border-strong: #495162;
+    --text-primary: #abb2bf;
+    --text-secondary: #8b94a5;
+    --text-muted: #5c6370;
+    --accent: #61afef;
+    --accent-bright: #74b9f3;
+    --accent-soft: rgba(97, 175, 239, 0.17);
+    --inlay-bg: rgba(99, 109, 131, 0.22);
+    --inlay-fg: #8790a2;
+    --inlay-border: rgba(99, 109, 131, 0.36);
+    --token-bg: rgba(97, 175, 239, 0.13);
+    --token-bg-hover: rgba(97, 175, 239, 0.26);
+    --token-underline: rgba(97, 175, 239, 0.65);
+    --token-warn-bg: rgba(224, 108, 117, 0.16);
+    --token-warn-underline: rgba(224, 108, 117, 0.78);
+    --token-gopls-bg: rgba(152, 195, 121, 0.12);
+    --token-gopls-underline: rgba(152, 195, 121, 0.55);
+    --line-active: rgba(255, 255, 255, 0.04);
+    --match-line-bg: rgba(229, 192, 123, 0.18);
+    --match-line-border: #e5c07b;
+    --syn-kw: #c678dd;
+    --syn-ctrl: #c678dd;
+    --syn-fn: #61afef;
+    --syn-type: #e5c07b;
+    --syn-str: #98c379;
+    --syn-num: #d19a66;
+    --syn-cmt: #5c6370;
+    --syn-key: #e06c75;
+    --syn-var: #e06c75;
+    --sem-success: #98c379;
+    --sem-warn: #e5c07b;
+    --sem-error: #e06c75;
+    --sem-fk: #c678dd;
+    --sem-p2: #a78bfa;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg-app);
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    overflow: hidden;
+  }
+
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  /* Top Prototype Control Bar */
+  .proto-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 14px;
+    background: var(--bg-titlebar);
+    border-bottom: 1px solid var(--border-subtle);
+    flex-wrap: wrap;
+    z-index: 20;
+  }
+
+  .brand-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .traffic-lights {
+    display: flex;
+    gap: 6px;
+    margin-right: 4px;
+  }
+  .traffic-lights span {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .tl-red { background: #ff5f56; }
+  .tl-yellow { background: #ffbd2e; }
+  .tl-green { background: #27c93f; }
+
+  .brand-title {
+    font-weight: 700;
+    font-size: 13.5px;
+    letter-spacing: -0.01em;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .badge {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .badge-p1 {
+    background: var(--accent-soft);
+    color: var(--accent-bright);
+    border-color: rgba(55, 148, 255, 0.35);
+  }
+  .badge-p2 {
+    background: rgba(167, 139, 250, 0.16);
+    color: #c4b5fd;
+    border-color: rgba(167, 139, 250, 0.45);
+  }
+  .badge-warn {
+    background: rgba(229, 192, 123, 0.16);
+    color: var(--sem-warn);
+    border-color: rgba(229, 192, 123, 0.4);
+  }
+  .badge-ok {
+    background: rgba(78, 201, 176, 0.15);
+    color: var(--sem-success);
+    border-color: rgba(78, 201, 176, 0.35);
+  }
+
+  .segmented {
+    display: inline-flex;
+    background: var(--bg-app);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 2px;
+    gap: 2px;
+  }
+  .segmented button {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    padding: 4px 10px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: var(--font-ui);
+    transition: background 0.15s, color 0.15s;
+  }
+  .segmented button.active {
+    background: var(--accent);
+    color: #fff;
+  }
+  html[data-theme="zed"] .segmented button.active {
+    color: #181c22;
+  }
+
+  .state-pills {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .state-pill {
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    padding: 4px 9px;
+    border-radius: var(--radius-sm);
+    font-size: 11.5px;
+    cursor: pointer;
+    font-family: var(--font-ui);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.15s;
+  }
+  .state-pill:hover {
+    border-color: var(--accent-bright);
+    background: var(--bg-elevated);
+  }
+  .state-pill.active {
+    border-color: var(--accent-bright);
+    background: var(--accent-soft);
+    color: #fff;
+  }
+  .state-pill .key-id {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--accent-bright);
+  }
+  .state-pill.warn-pill .key-id { color: var(--sem-warn); }
+
+  /* Config Control Strip */
+  .config-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 14px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-subtle);
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+  .config-controls {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .ctrl-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+  }
+  .ctrl-item code {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-primary);
+  }
+  .ctrl-btn {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    padding: 3px 8px;
+    border-radius: var(--radius-sm);
+    font-size: 11.5px;
+    font-family: var(--font-mono);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .ctrl-btn:hover {
+    border-color: var(--accent-bright);
+  }
+  .ctrl-btn.on {
+    border-color: var(--accent-bright);
+    background: var(--accent-soft);
+    color: var(--accent-bright);
+  }
+  .ctrl-btn.p2-toggle {
+    border-color: rgba(167, 139, 250, 0.55);
+    color: #c4b5fd;
+    background: rgba(167, 139, 250, 0.1);
+    font-family: var(--font-ui);
+    font-weight: 600;
+  }
+  .ctrl-btn.p2-toggle.on {
+    background: rgba(167, 139, 250, 0.25);
+    color: #fff;
+    border-color: #a78bfa;
+  }
+  select.ctrl-select {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    padding: 2px 6px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+
+  /* Walkthrough Context Strip */
+  .scenario-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 14px;
+    background: rgba(55, 148, 255, 0.08);
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: 12px;
+    color: var(--text-primary);
+  }
+  .scenario-banner strong { color: var(--accent-bright); font-family: var(--font-mono); }
+  .scenario-banner.warn {
+    background: rgba(229, 192, 123, 0.1);
+  }
+  .scenario-banner.warn strong { color: var(--sem-warn); }
+  .scenario-hint {
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  /* Main IDE Area */
+  .ide-main {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* Slim Activity Bar (VS Code style, collapses cleanly in Zed) */
+  .activity-bar {
+    width: 42px;
+    background: var(--bg-surface);
+    border-right: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px 0;
+    gap: 14px;
+    flex-shrink: 0;
+    transition: width 0.2s;
+  }
+  html[data-theme="zed"] .activity-bar {
+    width: 34px;
+    background: var(--bg-titlebar);
+  }
+  .act-icon {
+    width: 26px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    font-size: 14px;
+    cursor: default;
+    position: relative;
+  }
+  .act-icon.active {
+    color: var(--text-primary);
+  }
+  html[data-theme="vscode"] .act-icon.active::before {
+    content: "";
+    position: absolute;
+    left: -8px;
+    top: 2px;
+    bottom: 2px;
+    width: 2px;
+    background: var(--accent-bright);
+  }
+
+  /* Split Editor Panes */
+  .workspace-split {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .editor-pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--bg-editor);
+  }
+  .pane-left {
+    flex: 1.25;
+    border-right: 1px solid var(--border-subtle);
+  }
+  .pane-right {
+    flex: 0.95;
+  }
+
+  .tab-bar {
+    display: flex;
+    align-items: center;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-subtle);
+    overflow-x: auto;
+    height: 34px;
+    flex-shrink: 0;
+  }
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px;
+    height: 100%;
+    font-size: 12px;
+    font-family: var(--font-mono);
+    color: var(--text-secondary);
+    background: var(--bg-tab-inactive);
+    border: none;
+    border-right: 1px solid var(--border-subtle);
+    cursor: pointer;
+    white-space: nowrap;
+    position: relative;
+  }
+  .tab:hover {
+    color: var(--text-primary);
+  }
+  .tab.active {
+    background: var(--bg-tab-active);
+    color: var(--text-primary);
+  }
+  .tab.active::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 2px;
+    background: var(--accent-bright);
+  }
+  html[data-theme="zed"] .tab.active::after {
+    top: auto;
+    bottom: 0;
+  }
+  .tab .dot-go { color: #00add8; font-weight: 700; }
+  .tab .dot-yml { color: #e5c07b; font-weight: 700; }
+  .tab .dot-err { color: var(--sem-error); font-weight: 700; }
+  .tab .dot-cfg { color: var(--sem-fk); font-weight: 700; }
+  .tab.p2-tab { color: #c4b5fd; }
+  .tab.p2-tab.active::after { background: var(--sem-p2); }
+
+  .breadcrumb {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 12px;
+    font-size: 11.5px;
+    font-family: var(--font-mono);
+    color: var(--text-muted);
+    background: var(--bg-editor);
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    flex-shrink: 0;
+  }
+  .breadcrumb .loc-pill {
+    font-size: 11px;
+    color: var(--sem-warn);
+    background: rgba(229, 192, 123, 0.12);
+    border: 1px solid rgba(229, 192, 123, 0.35);
+    padding: 1px 7px;
+    border-radius: 999px;
+  }
+
+  .code-scroller {
+    flex: 1;
+    overflow: auto;
+    padding: 10px 0 40px 0;
+    font-family: var(--font-mono);
+    font-size: 12.8px;
+    line-height: 1.65;
+    position: relative;
+  }
+
+  .code-line {
+    display: flex;
+    align-items: baseline;
+    padding: 0 14px 0 0;
+    min-height: 21px;
+    white-space: pre;
+    transition: background 0.18s;
+  }
+  .code-line:hover {
+    background: var(--line-active);
+  }
+  .code-line.highlight-line {
+    background: var(--match-line-bg) !important;
+    box-shadow: inset 3px 0 0 var(--match-line-border);
+  }
+  .code-line.flash {
+    animation: lineFlash 1.2s ease-out;
+  }
+  @keyframes lineFlash {
+    0% { background: rgba(234, 179, 8, 0.42); }
+    100% { background: var(--match-line-bg); }
+  }
+
+  .ln {
+    width: 44px;
+    padding-right: 12px;
+    text-align: right;
+    color: var(--text-muted);
+    user-select: none;
+    flex-shrink: 0;
+    font-size: 11.5px;
+  }
+  .code-line.highlight-line .ln {
+    color: var(--match-line-border);
+    font-weight: 700;
+  }
+
+  .code-content {
+    flex: 1;
+  }
+
+  /* CodeLens (Phase 2 Reference only) */
+  .codelens-row {
+    display: none;
+    padding-left: 44px;
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    color: #c4b5fd;
+    margin-bottom: -2px;
+  }
+  body.show-p2 .codelens-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .codelens-btn {
+    border: none;
+    background: transparent;
+    color: #c4b5fd;
+    font-size: 11.5px;
+    cursor: pointer;
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-family: var(--font-ui);
+  }
+  .codelens-btn:hover {
+    text-decoration: underline;
+    background: rgba(167, 139, 250, 0.14);
+  }
+
+  /* Syntax colors */
+  .kw { color: var(--syn-kw); }
+  .ctrl { color: var(--syn-ctrl); }
+  .fn { color: var(--syn-fn); }
+  .tp { color: var(--syn-type); }
+  .str { color: var(--syn-str); }
+  .num { color: var(--syn-num); }
+  .cmt { color: var(--syn-cmt); font-style: italic; }
+  .yk { color: var(--syn-key); }
+  .vr { color: var(--syn-var); }
+
+  /* Interactive Tokens */
+  .tok {
+    display: inline;
+    background: var(--token-bg);
+    border-bottom: 1.5px dashed var(--token-underline);
+    border-radius: 2px;
+    padding: 0 2px;
+    cursor: pointer;
+    transition: background 0.12s, box-shadow 0.12s;
+  }
+  .tok:hover, .tok.active-tok, .tok:focus {
+    background: var(--token-bg-hover);
+    outline: none;
+    box-shadow: 0 0 0 1px var(--accent-bright);
+  }
+  .tok.tok-warn {
+    background: var(--token-warn-bg);
+    border-bottom-color: var(--token-warn-underline);
+  }
+  .tok.tok-gopls {
+    background: var(--token-gopls-bg);
+    border-bottom-color: var(--token-gopls-underline);
+  }
+  .tok.tok-muted {
+    background: rgba(128, 128, 128, 0.1);
+    border-bottom-color: rgba(160, 160, 160, 0.4);
+  }
+
+  /* Inlay Hints */
+  .inlay-hint {
+    display: inline-block;
+    margin-left: 10px;
+    padding: 0 6px;
+    border-radius: 3px;
+    background: var(--inlay-bg);
+    border: 1px solid var(--inlay-border);
+    color: var(--inlay-fg);
+    font-size: 11px;
+    line-height: 1.45;
+    user-select: none;
+    vertical-align: baseline;
+  }
+  .inlay-hint.warn {
+    color: var(--sem-warn);
+    border-color: rgba(229, 192, 123, 0.42);
+    background: rgba(229, 192, 123, 0.12);
+  }
+  body.hide-inlays .inlay-hint {
+    display: none;
+  }
+
+  /* Phase 2 Reference Panel */
+  .p2-panel {
+    display: none;
+    flex-direction: column;
+    height: 100%;
+    background: var(--bg-editor);
+    overflow: hidden;
+  }
+  .p2-panel.visible {
+    display: flex;
+  }
+  .p2-warning-strip {
+    background: linear-gradient(90deg, rgba(167, 139, 250, 0.22), rgba(229, 192, 123, 0.14));
+    border-bottom: 1px solid rgba(167, 139, 250, 0.45);
+    padding: 8px 12px;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .p2-toolbar {
+    display: flex;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-subtle);
+    align-items: center;
+  }
+  .p2-search {
+    flex: 1;
+    background: var(--bg-editor);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    padding: 5px 8px;
+    font-size: 12px;
+    font-family: var(--font-mono);
+  }
+  .p2-body {
+    flex: 1;
+    overflow: auto;
+    padding: 12px;
+  }
+  .p2-table-pills {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .p2-table-pill {
+    padding: 3px 9px;
+    font-size: 11.5px;
+    font-family: var(--font-mono);
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .p2-table-pill.active {
+    background: rgba(167, 139, 250, 0.22);
+    border-color: var(--sem-p2);
+    color: #fff;
+  }
+
+  /* Hover Popover */
+  .hover-popover {
+    position: fixed;
+    z-index: 100;
+    width: min(600px, calc(100vw - 32px));
+    max-height: min(460px, calc(100vh - 110px));
+    display: none;
+    flex-direction: column;
+    background: var(--bg-hover);
+    border: 1px solid var(--border-hover);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-popover);
+    overflow: hidden;
+  }
+  .hover-popover.open {
+    display: flex;
+  }
+
+  .hp-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    background: var(--bg-elevated);
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: 11.5px;
+  }
+  .hp-source {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--font-mono);
+    font-weight: 600;
+  }
+  .hp-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent-bright);
+  }
+  .hp-dot.gopls { background: var(--sem-success); }
+  .hp-dot.warn { background: var(--sem-warn); }
+
+  .hp-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .hp-btn {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    padding: 2px 7px;
+    border-radius: var(--radius-sm);
+    font-size: 11px;
+    cursor: pointer;
+    font-family: var(--font-ui);
+  }
+  .hp-btn:hover {
+    border-color: var(--accent-bright);
+    color: #fff;
+  }
+  .hp-btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+  html[data-theme="zed"] .hp-btn.primary {
+    color: #181c22;
+  }
+
+  .hp-body {
+    padding: 10px 12px;
+    overflow: auto;
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+
+  /* Markdown styles inside Hover */
+  .md-h3 {
+    margin: 0 0 4px 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+  .md-h4 {
+    margin: 12px 0 4px 0;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--sem-fk);
+  }
+  .md-meta {
+    margin: 0 0 8px 0;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+  .md-hr {
+    border: none;
+    border-top: 1px solid var(--border-subtle);
+    margin: 12px 0;
+  }
+  .md-code {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    background: rgba(255, 255, 255, 0.07);
+    padding: 1px 4px;
+    border-radius: 3px;
+    color: var(--accent-bright);
+  }
+  .md-table-wrap {
+    overflow-x: auto;
+    margin: 6px 0 8px 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+  }
+  table.md-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+  }
+  table.md-table th, table.md-table td {
+    text-align: left;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--border-subtle);
+    white-space: nowrap;
+  }
+  table.md-table th {
+    background: var(--bg-elevated);
+    color: var(--text-secondary);
+    font-weight: 600;
+  }
+  table.md-table tr:last-child td { border-bottom: none; }
+  table.md-table tbody tr.clickable-row {
+    cursor: pointer;
+  }
+  table.md-table tbody tr.clickable-row:hover {
+    background: var(--accent-soft);
+  }
+  .md-trunc {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin: 4px 0 2px 0;
+  }
+  .md-callout {
+    margin: 8px 0 2px 0;
+    padding: 7px 10px;
+    border-left: 3px solid var(--sem-warn);
+    background: rgba(229, 192, 123, 0.1);
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    font-size: 12px;
+    color: var(--sem-warn);
+  }
+  .md-callout.err {
+    border-left-color: var(--sem-error);
+    background: rgba(244, 135, 113, 0.12);
+    color: var(--sem-error);
+  }
+  .md-callout.ok {
+    border-left-color: var(--sem-success);
+    background: rgba(78, 201, 176, 0.1);
+    color: var(--sem-success);
+  }
+  .raw-md-pre {
+    margin: 0;
+    padding: 10px;
+    background: var(--bg-editor);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    color: var(--text-primary);
+  }
+  .hp-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    background: var(--bg-surface);
+    border-top: 1px solid var(--border-subtle);
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+
+  /* Multi-location Definition Picker */
+  .loc-picker {
+    position: fixed;
+    z-index: 120;
+    display: none;
+    flex-direction: column;
+    width: min(440px, calc(100vw - 32px));
+    background: var(--bg-elevated);
+    border: 1px solid var(--accent-bright);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-popover);
+    overflow: hidden;
+  }
+  .loc-picker.open { display: flex; }
+  .loc-picker-head {
+    padding: 7px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .loc-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 7px 10px;
+    border: none;
+    border-bottom: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    cursor: pointer;
+    text-align: left;
+  }
+  .loc-item:hover {
+    background: var(--accent-soft);
+  }
+  .loc-item small {
+    color: var(--text-secondary);
+    font-size: 11px;
+  }
+
+  /* Bottom LSP Inspector Panel */
+  .bottom-panel {
+    height: 128px;
+    background: var(--bg-surface);
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  .bottom-tabs {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    height: 28px;
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: 11px;
+  }
+  .bottom-tab-list {
+    display: flex;
+    gap: 14px;
+  }
+  .btab {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 5px 0;
+    border-bottom: 2px solid transparent;
+  }
+  .btab.active {
+    color: var(--text-primary);
+    border-bottom-color: var(--accent-bright);
+  }
+  .bottom-log {
+    flex: 1;
+    overflow: auto;
+    padding: 6px 12px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.5;
+  }
+  .log-row {
+    display: flex;
+    gap: 10px;
+    white-space: pre-wrap;
+  }
+  .log-ts { color: var(--text-muted); flex-shrink: 0; }
+  .log-lvl-info { color: var(--accent-bright); font-weight: 700; flex-shrink: 0; }
+  .log-lvl-warn { color: var(--sem-warn); font-weight: 700; flex-shrink: 0; }
+  .log-lvl-ok { color: var(--sem-success); font-weight: 700; flex-shrink: 0; }
+
+  /* Status Bar */
+  .status-bar {
+    height: 22px;
+    background: var(--bg-statusbar);
+    color: var(--fg-statusbar);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    border-top: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+  }
+  .status-group {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  @media (max-width: 960px) {
+    .workspace-split { flex-direction: column; }
+    .pane-left { border-right: none; border-bottom: 1px solid var(--border-subtle); }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- Top Bar -->
+  <header class="proto-bar">
+    <div class="brand-group">
+      <div class="traffic-lights" aria-hidden="true">
+        <span class="tl-red"></span><span class="tl-yellow"></span><span class="tl-green"></span>
+      </div>
+      <div class="brand-title">
+        <span>fixture-lens</span>
+        <span class="badge badge-p1">Phase 1 MVP • Gate 2</span>
+        <span class="badge badge-ok" id="lspHealthBadge">LSP: Healthy</span>
+      </div>
+      <div class="segmented" role="group" aria-label="Editor Theme Switcher">
+        <button id="btnThemeVscode" class="active" onclick="setTheme('vscode')">VS Code</button>
+        <button id="btnThemeZed" onclick="setTheme('zed')">Zed</button>
+      </div>
+    </div>
+
+    <div class="state-pills" role="group" aria-label="UI State Walkthrough">
+      <button class="state-pill active" data-state="UI-001" onclick="runState('UI-001')">
+        <span class="key-id">UI-001</span> パス/ヘルパー Hover
+      </button>
+      <button class="state-pill" data-state="UI-002" onclick="runState('UI-002')">
+        <span class="key-id">UI-002</span> 値逆引き+FK
+      </button>
+      <button class="state-pill" data-state="UI-003" onclick="runState('UI-003')">
+        <span class="key-id">UI-003</span> Go to Definition
+      </button>
+      <button class="state-pill" data-state="UI-004" onclick="runState('UI-004')">
+        <span class="key-id">UI-004</span> gopls非干渉
+      </button>
+      <button class="state-pill warn-pill" data-state="UI-005" onclick="runState('UI-005')">
+        <span class="key-id">UI-005</span> 耐障害性
+      </button>
+    </div>
+  </header>
+
+  <!-- Live .fixture-lens.yaml Config Strip -->
+  <section class="config-strip" aria-label=".fixture-lens.yaml live configuration">
+    <div class="config-controls">
+      <div class="ctrl-item">
+        <span>Inlay Hints:</span>
+        <button id="toggleInlay" class="ctrl-btn on" onclick="toggleInlays()">ON</button>
+      </div>
+      <div class="ctrl-item">
+        <code>match_columns:</code>
+        <button id="toggleMatchCols" class="ctrl-btn on" onclick="toggleMatchColumns()">["*"]</button>
+      </div>
+      <div class="ctrl-item">
+        <code>hidden_columns:</code>
+        <button id="toggleHiddenCols" class="ctrl-btn on" onclick="toggleHiddenColumns()">hide timestamps (3)</button>
+      </div>
+      <div class="ctrl-item">
+        <code>max_rows:</code>
+        <select id="selectMaxRows" class="ctrl-select" onchange="changeMaxRows(this.value)" aria-label="max_rows">
+          <option value="3" selected>3 (truncate demo)</option>
+          <option value="5">5</option>
+          <option value="10">10 (default)</option>
+        </select>
+      </div>
+    </div>
+    <div>
+      <button id="togglePhase2" class="ctrl-btn p2-toggle" onclick="togglePhase2()">
+        ✨ Phase 2 Delta 参考イメージ ([Fixture Lens: Preview])
+      </button>
+    </div>
+  </section>
+
+  <!-- Walkthrough Hint Strip -->
+  <div class="scenario-banner" id="scenarioBanner">
+    <div id="scenarioText">
+      <strong>UI-001</strong> — パス文字列 <code>"testdata/fixtures"</code> または別パッケージヘルパー <code>testutil.SetupBaseFixtures</code> に Hover/Click して、Markdown プレビュー・<code>hidden_columns</code> 除外・<code>... (+N more rows)</code> を確認できます。
+    </div>
+    <div class="scenario-hint">キー操作: <code>1</code>–<code>5</code> 状態切替 / <code>⌘+Click</code>・<code>F12</code> 定義ジャンプ / <code>Esc</code> 閉じる</div>
+  </div>
+
+  <!-- Main IDE Workspace -->
+  <main class="ide-main">
+    <aside class="activity-bar" aria-hidden="true">
+      <div class="act-icon active" title="Explorer">📁</div>
+      <div class="act-icon" title="Search">🔍</div>
+      <div class="act-icon" title="Testing">🧪</div>
+      <div class="act-icon" title="fixture-lens LSP">🔬</div>
+    </aside>
+
+    <div class="workspace-split">
+      <!-- Left Pane: order_test.go -->
+      <section class="editor-pane pane-left" aria-label="Go Test Editor">
+        <div class="tab-bar">
+          <button class="tab active"><span class="dot-go">Go</span> order_test.go</button>
+        </div>
+        <div class="breadcrumb">
+          <span>internal / order / order_test.go &rsaquo; TestOrderWorkflow</span>
+          <span>gopls + fixture-lens-lsp (dual LSP)</span>
+        </div>
+        <div class="code-scroller" id="goEditor"></div>
+      </section>
+
+      <!-- Right Pane: YAML Viewer & Optional Phase 2 Reference -->
+      <section class="editor-pane pane-right" aria-label="YAML Fixture Viewer">
+        <div class="tab-bar" id="rightTabBar">
+          <button class="tab active" data-file="users.yaml" onclick="openYamlTab('users.yaml')"><span class="dot-yml">Y</span> users.yaml</button>
+          <button class="tab" data-file="scores.yaml" onclick="openYamlTab('scores.yaml')"><span class="dot-yml">Y</span> scores.yaml</button>
+          <button class="tab" data-file="orders.yaml" onclick="openYamlTab('orders.yaml')"><span class="dot-yml">Y</span> orders.yaml</button>
+          <button class="tab" data-file="multi.yaml" onclick="openYamlTab('multi.yaml')"><span class="dot-yml">Y</span> multi.yaml</button>
+          <button class="tab" data-file="broken.yaml" onclick="openYamlTab('broken.yaml')"><span class="dot-err">!</span> broken.yaml</button>
+          <button class="tab" data-file=".fixture-lens.yaml" onclick="openYamlTab('.fixture-lens.yaml')"><span class="dot-cfg">⚙</span> .fixture-lens.yaml</button>
+          <button class="tab p2-tab" id="p2TabBtn" style="display:none;" onclick="openPhase2Tab()">✨ Preview (Phase 2 参考)</button>
+        </div>
+        <div class="breadcrumb" id="rightBreadcrumb">
+          <span id="rightPath">testdata / fixtures / users.yaml</span>
+          <span id="jumpIndicator"></span>
+        </div>
+        <div class="code-scroller" id="yamlEditor"></div>
+
+        <!-- Phase 2 Delta Reference Mockup (Clearly Isolated) -->
+        <div class="p2-panel" id="p2Panel">
+          <div class="p2-warning-strip">
+            <span class="badge badge-p2">PHASE 2 DELTA 参考イメージ</span>
+            <strong>次回 delta サイクル予定（Phase 1 MVP 対象外）</strong>:
+            <code>TestOrderWorkflow</code> 上の CodeLens <code>[Fixture Lens: Preview]</code> クリック時に起動（VS Code は右側 Webview、Zed は <code>127.0.0.1:0</code> 遅延起動ローカル HTTP＋128-bit トークン）。
+          </div>
+          <div class="p2-toolbar">
+            <input type="text" id="p2SearchInput" class="p2-search" placeholder="レコード検索 (例: Alice, 103, ORD-001)..." oninput="renderPhase2Table()" />
+          </div>
+          <div class="p2-body">
+            <div class="p2-table-pills" id="p2TablePills"></div>
+            <div id="p2TableContainer"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Bottom LSP Inspector / Output Panel -->
+  <section class="bottom-panel" aria-label="LSP Inspector and Output">
+    <div class="bottom-tabs">
+      <div class="bottom-tab-list">
+        <button class="btab active" id="btabTrace" onclick="setBottomTab('trace')">OUTPUT: fixture-lens-lsp (JSON-RPC Trace)</button>
+        <button class="btab" id="btabWarn" onclick="setBottomTab('warn')">RESILIENCE LOG (UI-005: 2 warnings)</button>
+      </div>
+      <span style="color:var(--text-muted);font-family:var(--font-mono);">stdio • 0 network calls • read-only</span>
+    </div>
+    <div class="bottom-log" id="bottomLog"></div>
+  </section>
+
+  <!-- IDE Status Bar -->
+  <footer class="status-bar">
+    <div class="status-group">
+      <span id="statusEditorName">VS Code • Go 1.23</span>
+      <span>LSP: gopls ✓ | fixture-lens-lsp ✓</span>
+      <span id="statusConfigSummary">match_columns=["*"] max_rows=3</span>
+    </div>
+    <div class="status-group">
+      <span>UTF-8</span>
+      <span>LF</span>
+      <span id="statusCursor">order_test.go</span>
+    </div>
+  </footer>
+</div>
+
+<!-- Hover Popover -->
+<div class="hover-popover" id="hoverPopover" role="dialog" aria-label="LSP Hover Preview">
+  <div class="hp-header">
+    <div class="hp-source">
+      <span class="hp-dot" id="hpDot"></span>
+      <span id="hpTitle">fixture-lens-lsp • textDocument/hover</span>
+    </div>
+    <div class="hp-actions">
+      <button class="hp-btn" id="btnRawMd" onclick="toggleRawMarkdown()">Raw MD</button>
+      <button class="hp-btn primary" id="btnGotoDef" onclick="triggerActiveDefinition()">Go to Definition (F12)</button>
+      <button class="hp-btn" onclick="closePopover()" aria-label="Close">✕</button>
+    </div>
+  </div>
+  <div class="hp-body" id="hpBody"></div>
+  <div class="hp-footer">
+    <span id="hpMeta">Response: 6ms (cached)</span>
+    <span id="hpHint">クリックで固定 / ⌘+Click で定義へジャンプ</span>
+  </div>
+</div>
+
+<!-- Multi-Location Definition Picker -->
+<div class="loc-picker" id="locPicker" role="dialog" aria-label="Go to Definition Locations">
+  <div class="loc-picker-head">
+    <span id="locPickerTitle">textDocument/definition → Multiple Locations</span>
+    <button class="hp-btn" onclick="closeLocPicker()">✕</button>
+  </div>
+  <div id="locPickerList"></div>
+</div>
+
+<script>
+// ============================================================================
+// 1. Fixture YAML Data (Source of Truth — Line numbers computed dynamically!)
+// ============================================================================
+const YAML_FILES = {
+  "users.yaml": {
+    relPath: "testdata/fixtures/users.yaml",
+    table: "users",
+    content: `- id: 101
+  name: Tanaka
+  email: tanaka@example.com
+  role: admin
+  created_at: 2026-01-10T09:00:00Z
+  updated_at: 2026-01-10T09:00:00Z
+- id: 102
+  name: Sato
+  email: sato@example.com
+  role: member
+  created_at: 2026-01-12T10:30:00Z
+  updated_at: 2026-01-12T10:30:00Z
+- id: 103
+  name: Alice
+  email: alice@example.com
+  role: member
+  created_at: 2026-02-01T14:00:00Z
+  updated_at: 2026-02-05T18:20:00Z
+- id: 104
+  name: Bob
+  email: bob@example.com
+  role: viewer
+  created_at: 2026-02-14T11:15:00Z
+  updated_at: 2026-02-14T11:15:00Z
+- id: 105
+  name: Kenji
+  email: kenji@example.com
+  role: member
+  created_at: 2026-03-01T08:45:00Z
+  updated_at: 2026-03-01T08:45:00Z`
+  },
+  "scores.yaml": {
+    relPath: "testdata/fixtures/scores.yaml",
+    table: "scores",
+    content: `- id: 501
+  user_id: 103
+  author_uid: 101
+  points: 95
+  note: "Weekly bonus"
+  created_at: 2026-02-02T12:00:00Z
+  updated_at: 2026-02-02T12:00:00Z
+- id: 502
+  user_id: 103
+  author_uid: 102
+  points: 88
+  note: "Referral | campaign"
+  created_at: 2026-02-04T15:30:00Z
+  updated_at: 2026-02-04T15:30:00Z
+- id: 503
+  user_id: 102
+  author_uid: 103
+  points: 72
+  note: "Reviewed by Alice"
+  created_at: 2026-02-06T09:10:00Z
+  updated_at: 2026-02-06T09:10:00Z
+- id: 504
+  user_id: 101
+  author_uid: 101
+  points: 100
+  note: "Admin seed"
+  created_at: 2026-02-07T08:00:00Z
+  updated_at: 2026-02-07T08:00:00Z
+- id: 505
+  user_id: 104
+  author_uid: 101
+  points: 60
+  note: "Initial credit"
+  created_at: 2026-02-08T10:00:00Z
+  updated_at: 2026-02-08T10:00:00Z
+- id: 506
+  user_id: 105
+  author_uid: 102
+  points: 81
+  note: "Spring sprint"
+  created_at: 2026-03-02T16:40:00Z
+  updated_at: 2026-03-02T16:40:00Z`
+  },
+  "orders.yaml": {
+    relPath: "testdata/fixtures/orders.yaml",
+    table: "orders",
+    content: `- id: 9001
+  user_id: 103
+  code: ORD-001
+  amount: 4800
+  status: paid
+  created_at: 2026-02-05T19:00:00Z
+- id: 9002
+  user_id: 103
+  code: ORD-002
+  amount: 1200
+  status: pending
+  created_at: 2026-02-06T11:20:00Z
+- id: 9003
+  user_id: 102
+  code: ORD-003
+  amount: 3500
+  status: shipped
+  created_at: 2026-02-07T14:10:00Z`
+  },
+  "multi.yaml": {
+    relPath: "testdata/multi.yaml",
+    multiTable: true,
+    content: `coupons:
+  - id: 701
+    code: WELCOME10
+    discount_pct: 10
+    created_at: 2026-01-01T00:00:00Z
+  - id: 702
+    code: VIP20
+    discount_pct: 20
+    created_at: 2026-01-15T00:00:00Z
+  - id: 703
+    code: SPRING15
+    discount_pct: 15
+    created_at: 2026-03-01T00:00:00Z
+
+audit_logs:
+  - id: 801
+    user_id: 103
+    action: order.created
+    created_at: 2026-02-05T19:00:01Z
+  - id: 802
+    user_id: 101
+    action: coupon.issued
+    created_at: 2026-02-06T08:15:00Z`
+  },
+  "broken.yaml": {
+    relPath: "testdata/broken.yaml",
+    broken: true,
+    errorMsg: "invalid YAML syntax at line 4: did not find expected key",
+    content: `- id: 999
+  name: CorruptedRow
+  meta:
+    bad_indent: [unclosed_bracket
+  status: broken`
+  }
+};
+
+// Lightweight parser to compute exact 1-based line numbers directly from YAML_FILES
+function parseSimpleSingleYaml(fileKey) {
+  const f = YAML_FILES[fileKey];
+  const lines = f.content.split("\n");
+  const rows = [];
+  let current = null;
+  lines.forEach((raw, idx) => {
+    const lineNum = idx + 1;
+    const itemMatch = raw.match(/^\-\s+([a-zA-Z0-9_]+):\s*(.*)$/);
+    if (itemMatch) {
+      if (current) rows.push(current);
+      current = { _line: lineNum, _file: fileKey, _relPath: f.relPath };
+      current[itemMatch[1]] = stripQuotes(itemMatch[2]);
+      return;
+    }
+    const kvMatch = raw.match(/^\s+([a-zA-Z0-9_]+):\s*(.*)$/);
+    if (kvMatch && current) {
+      current[kvMatch[1]] = stripQuotes(kvMatch[2]);
+    }
+  });
+  if (current) rows.push(current);
+  return { table: f.table, fileKey, relPath: f.relPath, headerLine: 1, rows };
+}
+
+function parseSimpleMultiYaml(fileKey) {
+  const f = YAML_FILES[fileKey];
+  const lines = f.content.split("\n");
+  const tables = {};
+  let curTable = null;
+  let curRow = null;
+  lines.forEach((raw, idx) => {
+    const lineNum = idx + 1;
+    const tblMatch = raw.match(/^([a-zA-Z0-9_]+):\s*$/);
+    if (tblMatch) {
+      if (curRow && curTable) tables[curTable].rows.push(curRow);
+      curRow = null;
+      curTable = tblMatch[1];
+      tables[curTable] = { table: curTable, fileKey, relPath: f.relPath, headerLine: lineNum, rows: [] };
+      return;
+    }
+    const itemMatch = raw.match(/^\s+\-\s+([a-zA-Z0-9_]+):\s*(.*)$/);
+    if (itemMatch && curTable) {
+      if (curRow) tables[curTable].rows.push(curRow);
+      curRow = { _line: lineNum, _file: fileKey, _relPath: f.relPath };
+      curRow[itemMatch[1]] = stripQuotes(itemMatch[2]);
+      return;
+    }
+    const kvMatch = raw.match(/^\s+([a-zA-Z0-9_]+):\s*(.*)$/);
+    if (kvMatch && curRow) {
+      curRow[kvMatch[1]] = stripQuotes(kvMatch[2]);
+    }
+  });
+  if (curRow && curTable) tables[curTable].rows.push(curRow);
+  return tables;
+}
+
+function stripQuotes(val) {
+  const trimmed = val.trim();
+  if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
+    return trimmed.slice(1, -1);
+  }
+  return trimmed;
+}
+
+const INDEX = {
+  users: parseSimpleSingleYaml("users.yaml"),
+  scores: parseSimpleSingleYaml("scores.yaml"),
+  orders: parseSimpleSingleYaml("orders.yaml"),
+  ...parseSimpleMultiYaml("multi.yaml")
+};
+
+// ============================================================================
+// 2. Live Configuration State (.fixture-lens.yaml)
+// ============================================================================
+const state = {
+  theme: "vscode",
+  inlaysEnabled: true,
+  matchColumnsMode: "all", // "all" => ["*"], "id_only" => ["id", "*_id"]
+  hideHiddenColumns: true,
+  maxRows: 3,
+  phase2Visible: false,
+  phase2SelectedTable: "users",
+  activeYamlTab: "users.yaml",
+  activeBottomTab: "trace",
+  rawMarkdownMode: false,
+  pinnedTokenId: null,
+  activeTokenId: null,
+  activeDefLocations: [],
+  highlightedYamlLine: null
+};
+
+const HIDDEN_COLUMNS = ["created_at", "updated_at", "deleted_at"];
+const EXPLICIT_RELATIONS = [
+  { fromTable: "scores", fromCol: "author_uid", toTable: "users", toCol: "id", kind: "explicit" }
+];
+const CONVENTION_RELATIONS = [
+  { fromTable: "scores", fromCol: "user_id", toTable: "users", toCol: "id", kind: "convention" },
+  { fromTable: "orders", fromCol: "user_id", toTable: "users", toCol: "id", kind: "convention" },
+  { fromTable: "audit_logs", fromCol: "user_id", toTable: "users", toCol: "id", kind: "convention" }
+];
+
+const TRACE_LOGS = [
+  { ts: "20:04:11.012", lvl: "ok", msg: "fixture-lens-lsp started (stdio) • indexed 4 healthy YAML files (19 rows) in 14ms" },
+  { ts: "20:04:11.019", lvl: "info", msg: "textDocument/inlayHint order_test.go → 4 hints emitted (6ms cached)" }
+];
+const WARN_LOGS = [
+  { ts: "20:04:11.014", lvl: "warn", msg: "[UI-005 / NFR-006] skipped malformed YAML: testdata/broken.yaml:4 (did not find expected key) — healthy fixtures unaffected" },
+  { ts: "20:04:11.016", lvl: "warn", msg: "[UI-005 / NFR-003] blocked out-of-workspace path: ../../etc/passwd (outside go.mod module root) — read denied" }
+];
+
+function getDynamicConfigYaml() {
+  const matchLines = state.matchColumnsMode === "all"
+    ? `  - "*"`
+    : `  - "id"\n  - "*_id"`;
+  const hiddenLines = state.hideHiddenColumns
+    ? `  - created_at\n  - updated_at\n  - deleted_at`
+    : `  [] # all columns visible`;
+  return `# Live .fixture-lens.yaml (synced with toolbar toggles)
+base_dir: ""
+hidden_columns:
+${hiddenLines}
+max_rows: ${state.maxRows}
+max_relation_depth: 1
+max_helper_depth: 3
+match_columns:
+${matchLines}
+custom_loaders:
+  - name: loadFixtures
+    arg_indices: [1]
+    multi_table: false
+relations:
+  - from: "scores.author_uid"
+    to: "users.id"`;
+}
+
+// ============================================================================
+// 3. Go Editor Code Definition (order_test.go)
+// ============================================================================
+const GO_LINES = [
+  { html: `<span class="kw">package</span> order_test` },
+  { html: `` },
+  { html: `<span class="kw">import</span> (` },
+  { html: `	<span class="str">"fmt"</span>` },
+  { html: `	<span class="str">"testing"</span>` },
+  { html: `` },
+  { html: `	<span class="str">"example.com/shop/internal/testutil"</span>` },
+  { html: `	<span class="str">"github.com/go-testfixtures/testfixtures/v3"</span>` },
+  { html: `)` },
+  { html: `` },
+  { codelens: true, html: `<span class="kw">func</span> <span class="fn">TestOrderWorkflow</span>(t *<span class="tp">testing.T</span>) {` },
+  { html: `	db := <span class="fn">openTestDB</span>(t)` },
+  {
+    html: `	fixtures, err := testfixtures.<span class="fn">New</span>(`,
+  },
+  { html: `		testfixtures.<span class="fn">Database</span>(db),` },
+  { html: `		testfixtures.<span class="fn">Dialect</span>(<span class="str">"postgres"</span>),` },
+  {
+    html: `		testfixtures.<span class="fn">Directory</span>(<span class="tok" tabindex="0" role="button" data-tok="dir-fixtures" aria-label="Fixture Directory testdata/fixtures"><span class="str">"testdata/fixtures"</span></span>),`,
+    inlay: () => `users(${INDEX.users.rows.length}), scores(${INDEX.scores.rows.length}), orders(${INDEX.orders.rows.length})`
+  },
+  { html: `	)` },
+  { html: `	<span class="ctrl">if</span> <span class="tok tok-gopls" tabindex="0" role="button" data-tok="gopls-err" aria-label="Non-fixture Go variable err"><span class="vr">err</span> != <span class="kw">nil</span></span> {` },
+  { html: `		t.<span class="fn">Fatal</span>(err)` },
+  { html: `	}` },
+  { html: `	_ = fixtures.<span class="fn">Load</span>()` },
+  { html: `` },
+  { html: `	t.<span class="fn">Run</span>(<span class="str">"helper + multi-table + reverse lookup"</span>, <span class="kw">func</span>(t *<span class="tp">testing.T</span>) {` },
+  {
+    html: `		<span class="tok" tabindex="0" role="button" data-tok="helper-call" aria-label="Cross-package helper testutil.SetupBaseFixtures">testutil.<span class="fn">SetupBaseFixtures</span>(t, db)</span>`,
+    inlay: () => `users(${INDEX.users.rows.length}), scores(${INDEX.scores.rows.length})`
+  },
+  {
+    html: `		_, _ = testfixtures.<span class="fn">New</span>(testfixtures.<span class="fn">FilesMultiTables</span>(<span class="tok" tabindex="0" role="button" data-tok="multi-yaml" aria-label="Multi-table YAML testdata/multi.yaml"><span class="str">"testdata/multi.yaml"</span></span>))`,
+    inlay: () => `coupons(${INDEX.coupons.rows.length}), audit_logs(${INDEX.audit_logs.rows.length})`
+  },
+  { html: `` },
+  { html: `		<span class="cmt">// UI-002: ID / 値リテラルへの Hover 逆引き + FK 関連展開 (UI-003: ⌘+Click / F12 で YAML 行ジャンプ)</span>` },
+  { html: `		userID := <span class="tok" tabindex="0" role="button" data-tok="val-103" aria-label="ID literal 103"><span class="num">103</span></span>` },
+  { html: `		expectedName := <span class="tok" tabindex="0" role="button" data-tok="val-alice" aria-label="String literal Alice"><span class="str">"Alice"</span></span>` },
+  { html: `		orderCode := <span class="tok" tabindex="0" role="button" data-tok="val-ord001" aria-label="String literal ORD-001"><span class="str">"ORD-001"</span></span>` },
+  { html: `` },
+  { html: `		<span class="cmt">// UI-004: 非該当カーソル (fixture-lens-lsp は null を返し gopls へ委譲)</span>` },
+  { html: `		<span class="tok tok-gopls" tabindex="0" role="button" data-tok="gopls-fmt" aria-label="Standard library fmt.Println">fmt.<span class="fn">Println</span></span>(userID, expectedName, orderCode)` },
+  { html: `	})` },
+  { html: `}` },
+  { html: `` },
+  { html: `<span class="kw">func</span> <span class="fn">TestResilienceEdgeCases</span>(t *<span class="tp">testing.T</span>) {` },
+  { html: `	<span class="cmt">// UI-005: 不正 YAML をスキップしても健全な users.yaml は正常動作・クラッシュなし</span>` },
+  {
+    html: `	_, _ = testfixtures.<span class="fn">New</span>(testfixtures.<span class="fn">Files</span>(<span class="tok tok-warn" tabindex="0" role="button" data-tok="broken-files" aria-label="Malformed YAML testdata/broken.yaml"><span class="str">"testdata/broken.yaml"</span></span>, <span class="str">"testdata/fixtures/users.yaml"</span>))`,
+    inlay: () => `users(${INDEX.users.rows.length}) ⚠`,
+    inlayWarn: true
+  },
+  { html: `	<span class="cmt">// UI-005 / NFR-003: ワークスペース外パスは安全にブロック</span>` },
+  { html: `	_, _ = testfixtures.<span class="fn">New</span>(testfixtures.<span class="fn">Directory</span>(<span class="tok tok-warn" tabindex="0" role="button" data-tok="escape-path" aria-label="Out of workspace path"><span class="str">"../../etc/passwd"</span></span>))` },
+  { html: `}` }
+];
+
+// ============================================================================
+// 4. Markdown Formatting Engine (Matches ui-contract.md & design-tokens.json)
+// ============================================================================
+function escapeMdCell(v) {
+  if (v === null || v === undefined || v === "") return "_null_";
+  let s = String(v).replace(/\r?\n/g, " ").replace(/\|/g, "\\|").replace(/`/g, "\\`");
+  if (s.length > 64) s = s.slice(0, 64) + "…";
+  return s;
+}
+
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function getVisibleColumns(rows) {
+  if (!rows.length) return [];
+  const cols = Object.keys(rows[0]).filter(k => !k.startsWith("_"));
+  if (!state.hideHiddenColumns) return cols;
+  return cols.filter(c => !HIDDEN_COLUMNS.includes(c));
+}
+
+function matchesColumnFilter(col) {
+  if (state.hideHiddenColumns && HIDDEN_COLUMNS.includes(col)) return false;
+  if (state.matchColumnsMode === "all") return true;
+  // ["id", "*_id"]
+  return col === "id" || col.endsWith("_id");
+}
+
+function buildMarkdownTable(rows, maxRowsLimit) {
+  if (!rows.length) return { md: "_0 rows (empty fixture)_", html: `<div class="md-meta">_0 rows (empty fixture)_</div>` };
+  const cols = getVisibleColumns(rows);
+  const slice = rows.slice(0, maxRowsLimit);
+  const remaining = rows.length - slice.length;
+
+  const headerCells = ["line", ...cols];
+  const mdLines = [
+    `| ${headerCells.join(" | ")} |`,
+    `| ${headerCells.map(() => ":---").join(" | ")} |`,
+    ...slice.map(r => `| L${r._line} | ${cols.map(c => escapeMdCell(r[c])).join(" | ")} |`)
+  ];
+  if (remaining > 0) {
+    mdLines.push("", `... (+${remaining} more rows)`);
+  }
+
+  let html = `<div class="md-table-wrap"><table class="md-table"><thead><tr>${headerCells.map(c => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead><tbody>`;
+  slice.forEach(r => {
+    html += `<tr class="clickable-row" title="クリックで ${escapeHtml(r._file)}:L${r._line} へジャンプ" onclick="jumpToYaml('${r._file}', ${r._line})">`;
+    html += `<td><span class="md-code">L${r._line}</span></td>`;
+    cols.forEach(c => {
+      const val = r[c] ?? "_null_";
+      html += `<td>${escapeHtml(val)}</td>`;
+    });
+    html += `</tr>`;
+  });
+  html += `</tbody></table></div>`;
+  if (remaining > 0) {
+    html += `<div class="md-trunc">... (+${remaining} more rows)</div>`;
+  }
+  return { md: mdLines.join("\n"), html };
+}
+
+function buildPathHover(tableKeys, options = {}) {
+  const mdParts = [];
+  const htmlParts = [];
+
+  if (options.helperNote) {
+    mdParts.push(`_${options.helperNote}_`, "");
+    htmlParts.push(`<div class="md-meta">${escapeHtml(options.helperNote)}</div>`);
+  }
+
+  tableKeys.forEach((tKey, idx) => {
+    const tbl = INDEX[tKey];
+    if (idx > 0) {
+      mdParts.push("", "---", "");
+      htmlParts.push(`<hr class="md-hr" />`);
+    }
+    const hiddenNote = state.hideHiddenColumns ? ` — hidden: ${HIDDEN_COLUMNS.join(", ")}` : ` — all columns shown`;
+    mdParts.push(`### Fixture: \`${tbl.table}\` (${tbl.rows.length} rows)`);
+    mdParts.push(`_File: \`${tbl.relPath}\`${hiddenNote}_`, "");
+
+    htmlParts.push(`<h3 class="md-h3">Fixture: <span class="md-code">${escapeHtml(tbl.table)}</span> (${tbl.rows.length} rows)</h3>`);
+    htmlParts.push(`<div class="md-meta">File: <span class="md-code">${escapeHtml(tbl.relPath)}</span>${escapeHtml(hiddenNote)}</div>`);
+
+    const built = buildMarkdownTable(tbl.rows, state.maxRows);
+    mdParts.push(built.md);
+    htmlParts.push(built.html);
+  });
+
+  if (options.warning) {
+    mdParts.push("", `> ⚠️ ${options.warning}`);
+    htmlParts.push(`<div class="md-callout">⚠️ ${escapeHtml(options.warning)}</div>`);
+  }
+
+  return { md: mdParts.join("\n"), html: htmlParts.join("") };
+}
+
+function buildValueHover(literalValue, scopeTables) {
+  const matches = [];
+  scopeTables.forEach(tKey => {
+    const tbl = INDEX[tKey];
+    tbl.rows.forEach(r => {
+      for (const col of Object.keys(r)) {
+        if (col.startsWith("_")) continue;
+        if (!matchesColumnFilter(col)) continue;
+        if (String(r[col]) === String(literalValue)) {
+          matches.push({ table: tbl.table, fileKey: tbl.fileKey, relPath: tbl.relPath, col, row: r });
+          break;
+        }
+      }
+    });
+  });
+
+  if (!matches.length) {
+    return {
+      isNull: true,
+      goplsFallback: true,
+      md: `// fixture-lens-lsp: null (match_columns: ${state.matchColumnsMode === "all" ? '["*"]' : '["id", "*_id"]'} に一致なし → gopls に委譲)\n\n\`\`\`go\nstring "${literalValue}"\n\`\`\``,
+      html: `<div class="md-callout ok"><strong>fixture-lens-lsp → <code>null</code> (gopls に委譲)</strong><br/>現在の <code>match_columns: ["id", "*_id"]</code> では非 ID カラム値 <code>"${escapeHtml(literalValue)}"</code> は逆引き対象外のため、ノイズを出さず <code>gopls</code> のみ表示します。</div><pre class="raw-md-pre" style="margin-top:8px;">// gopls Hover\nvar expectedName string // untyped string constant "${escapeHtml(literalValue)}"</pre>`,
+      locations: []
+    };
+  }
+
+  const mdParts = [];
+  const htmlParts = [];
+  const locations = [];
+
+  // Primary matches (deduplicate by table/row)
+  const primary = matches[0];
+  matches.forEach(m => {
+    locations.push({
+      fileKey: m.fileKey,
+      relPath: m.relPath,
+      line: m.row._line,
+      label: `${m.table} (${m.col}=${literalValue})`
+    });
+  });
+
+  // Render primary match + FK relations (depth=1)
+  mdParts.push(`### Match: \`${primary.table}\` (\`${primary.col}\` = \`${literalValue}\`, L${primary.row._line})`);
+  mdParts.push(`_File: \`${primary.relPath}\` (scope: \`TestOrderWorkflow\`)_`, "");
+  htmlParts.push(`<h3 class="md-h3">Match: <span class="md-code">${escapeHtml(primary.table)}</span> (<span class="md-code">${escapeHtml(primary.col)}</span> = <span class="md-code">${escapeHtml(literalValue)}</span>, L${primary.row._line})</h3>`);
+  htmlParts.push(`<div class="md-meta">File: <span class="md-code">${escapeHtml(primary.relPath)}</span> (scope: <span class="md-code">TestOrderWorkflow</span>)</div>`);
+
+  const primaryTbl = buildMarkdownTable([primary.row], state.maxRows);
+  mdParts.push(primaryTbl.md);
+  htmlParts.push(primaryTbl.html);
+
+  // Expand FK relations (Explicit first, then Convention; bidirectional)
+  const allRels = [...EXPLICIT_RELATIONS, ...CONVENTION_RELATIONS];
+  allRels.forEach(rel => {
+    // Incoming FK: otherTable.fromCol -> primary.table.toCol
+    if (rel.toTable === primary.table && scopeTables.includes(rel.fromTable)) {
+      const targetVal = primary.row[rel.toCol];
+      if (targetVal === undefined) return;
+      const relatedRows = INDEX[rel.fromTable].rows.filter(r => String(r[rel.fromCol]) === String(targetVal));
+      if (!relatedRows.length) return;
+      const badge = rel.kind === "explicit" ? "explicit (.fixture-lens.yaml)" : "convention";
+      mdParts.push("", `#### Related: \`${rel.fromTable}\` ← \`${rel.fromTable}.${rel.fromCol} → ${rel.toTable}.${rel.toCol}\` [${badge}] (${relatedRows.length} rows)`);
+      mdParts.push(`_File: \`${INDEX[rel.fromTable].relPath}\`_`, "");
+      htmlParts.push(`<h4 class="md-h4">Related: <span class="md-code">${escapeHtml(rel.fromTable)}</span> ← <span class="md-code">${rel.fromTable}.${rel.fromCol} → ${rel.toTable}.${rel.toCol}</span> <span class="badge ${rel.kind === "explicit" ? "badge-p2" : "badge-p1"}">${badge}</span> (${relatedRows.length} rows)</h4>`);
+      htmlParts.push(`<div class="md-meta">File: <span class="md-code">${escapeHtml(INDEX[rel.fromTable].relPath)}</span></div>`);
+      const relTbl = buildMarkdownTable(relatedRows, state.maxRows);
+      mdParts.push(relTbl.md);
+      htmlParts.push(relTbl.html);
+    }
+    // Outgoing FK: primary.table.fromCol -> otherTable.toCol
+    if (rel.fromTable === primary.table && scopeTables.includes(rel.toTable)) {
+      const fkVal = primary.row[rel.fromCol];
+      if (fkVal === undefined) return;
+      const relatedRows = INDEX[rel.toTable].rows.filter(r => String(r[rel.toCol]) === String(fkVal));
+      if (!relatedRows.length) return;
+      const badge = rel.kind === "explicit" ? "explicit (.fixture-lens.yaml)" : "convention";
+      mdParts.push("", `#### Related: \`${rel.toTable}\` → \`${rel.fromTable}.${rel.fromCol} → ${rel.toTable}.${rel.toCol}\` [${badge}] (${relatedRows.length} rows)`);
+      mdParts.push(`_File: \`${INDEX[rel.toTable].relPath}\`_`, "");
+      htmlParts.push(`<h4 class="md-h4">Related: <span class="md-code">${escapeHtml(rel.toTable)}</span> → <span class="md-code">${rel.fromTable}.${rel.fromCol} → ${rel.toTable}.${rel.toCol}</span> <span class="badge badge-p1">${badge}</span> (${relatedRows.length} rows)</h4>`);
+      htmlParts.push(`<div class="md-meta">File: <span class="md-code">${escapeHtml(INDEX[rel.toTable].relPath)}</span></div>`);
+      const relTbl = buildMarkdownTable(relatedRows, state.maxRows);
+      mdParts.push(relTbl.md);
+      htmlParts.push(relTbl.html);
+    }
+  });
+
+  return { isNull: false, md: mdParts.join("\n"), html: htmlParts.join(""), locations };
+}
+
+// ============================================================================
+// 5. Token Resolvers (Maps each interactive token to Hover + Definition)
+// ============================================================================
+function resolveToken(tokId) {
+  const scopeOrderWorkflow = ["users", "scores", "orders", "coupons", "audit_logs"];
+
+  switch (tokId) {
+    case "dir-fixtures": {
+      const res = buildPathHover(["users", "scores", "orders"]);
+      return {
+        stateId: "UI-001",
+        source: "fixture-lens-lsp • textDocument/hover",
+        dot: "default",
+        latency: "7ms (cached)",
+        md: res.md,
+        html: res.html,
+        locations: [
+          { fileKey: "orders.yaml", relPath: "testdata/fixtures/orders.yaml", line: 1, label: "orders (3 rows)" },
+          { fileKey: "scores.yaml", relPath: "testdata/fixtures/scores.yaml", line: 1, label: "scores (6 rows)" },
+          { fileKey: "users.yaml", relPath: "testdata/fixtures/users.yaml", line: 1, label: "users (5 rows)" }
+        ]
+      };
+    }
+    case "helper-call": {
+      const res = buildPathHover(["users", "scores"], {
+        helperNote: "Resolved via cross-package helper testutil.SetupBaseFixtures (internal/testutil/fixtures.go:L14) → testdata/fixtures (depth 1/3)"
+      });
+      return {
+        stateId: "UI-001",
+        source: "fixture-lens-lsp • textDocument/hover (Cross-Package AST)",
+        dot: "default",
+        latency: "9ms (AST cached)",
+        md: res.md,
+        html: res.html,
+        locations: [
+          { fileKey: "users.yaml", relPath: "testdata/fixtures/users.yaml", line: 1, label: "users (via helper)" },
+          { fileKey: "scores.yaml", relPath: "testdata/fixtures/scores.yaml", line: 1, label: "scores (via helper)" }
+        ]
+      };
+    }
+    case "multi-yaml": {
+      const res = buildPathHover(["coupons", "audit_logs"]);
+      return {
+        stateId: "UI-001",
+        source: "fixture-lens-lsp • textDocument/hover (FilesMultiTables)",
+        dot: "default",
+        latency: "5ms (cached)",
+        md: res.md,
+        html: res.html,
+        locations: [
+          { fileKey: "multi.yaml", relPath: "testdata/multi.yaml", line: INDEX.coupons.headerLine, label: "coupons: (table header)" },
+          { fileKey: "multi.yaml", relPath: "testdata/multi.yaml", line: INDEX.audit_logs.headerLine, label: "audit_logs: (table header)" }
+        ]
+      };
+    }
+    case "val-103": {
+      const res = buildValueHover("103", scopeOrderWorkflow);
+      return {
+        stateId: "UI-002",
+        source: "fixture-lens-lsp • textDocument/hover (ID Reverse Lookup + FK)",
+        dot: "default",
+        latency: "8ms (cached)",
+        md: res.md,
+        html: res.html,
+        locations: res.locations
+      };
+    }
+    case "val-alice": {
+      const res = buildValueHover("Alice", scopeOrderWorkflow);
+      return {
+        stateId: res.isNull ? "UI-004" : "UI-002",
+        source: res.isNull
+          ? "gopls • textDocument/hover (fixture-lens returned null)"
+          : "fixture-lens-lsp • textDocument/hover (Value Reverse Lookup + FK)",
+        dot: res.isNull ? "gopls" : "default",
+        latency: res.isNull ? "1ms (null → delegated)" : "8ms (cached)",
+        md: res.md,
+        html: res.html,
+        locations: res.locations
+      };
+    }
+    case "val-ord001": {
+      const res = buildValueHover("ORD-001", scopeOrderWorkflow);
+      return {
+        stateId: res.isNull ? "UI-004" : "UI-002",
+        source: res.isNull
+          ? "gopls • textDocument/hover (fixture-lens returned null)"
+          : "fixture-lens-lsp • textDocument/hover (Value Reverse Lookup + FK)",
+        dot: res.isNull ? "gopls" : "default",
+        latency: res.isNull ? "1ms (null → delegated)" : "7ms (cached)",
+        md: res.md,
+        html: res.html,
+        locations: res.locations
+      };
+    }
+    case "gopls-fmt": {
+      return {
+        stateId: "UI-004",
+        source: "gopls • textDocument/hover (fixture-lens returned null)",
+        dot: "gopls",
+        latency: "1ms (fixture-lens: null)",
+        md: `// fixture-lens-lsp returned: null (NFR-004)\n\n\`\`\`go\nfunc fmt.Println(a ...any) (n int, err error)\n\`\`\`\nPrintln formats using the default formats for its operands and writes to standard output.`,
+        html: `<div class="md-callout ok"><strong>fixture-lens-lsp → <code>null</code> (gopls に委譲)</strong><br/>非フィクスチャ位置のため <code>fixture-lens-lsp</code> は一切干渉せず、<code>gopls</code> の標準 Hover のみが表示されます。</div><pre class="raw-md-pre" style="margin-top:8px;">func fmt.Println(a ...any) (n int, err error)\n\nPrintln formats using the default formats for its operands and writes to standard output.</pre>`,
+        locations: []
+      };
+    }
+    case "gopls-err": {
+      return {
+        stateId: "UI-004",
+        source: "gopls • textDocument/hover (fixture-lens returned null)",
+        dot: "gopls",
+        latency: "1ms (fixture-lens: null)",
+        md: `// fixture-lens-lsp returned: null (NFR-004)\n\n\`\`\`go\nvar err error\n\`\`\``,
+        html: `<div class="md-callout ok"><strong>fixture-lens-lsp → <code>null</code> (gopls に委譲)</strong><br/>Go の型情報・エラー判定には介入しません。</div><pre class="raw-md-pre" style="margin-top:8px;">var err error // built-in error interface</pre>`,
+        locations: []
+      };
+    }
+    case "broken-files": {
+      const res = buildPathHover(["users"], {
+        warning: "Skipped `testdata/broken.yaml`: invalid YAML syntax at line 4 (did not find expected key). Healthy fixtures rendered normally (NFR-006)."
+      });
+      return {
+        stateId: "UI-005",
+        source: "fixture-lens-lsp • textDocument/hover (Partial Success / Graceful Skip)",
+        dot: "warn",
+        latency: "6ms (1 file skipped, LSP healthy)",
+        md: res.md,
+        html: res.html,
+        locations: [
+          { fileKey: "broken.yaml", relPath: "testdata/broken.yaml", line: 4, label: "broken.yaml (syntax error line)" },
+          { fileKey: "users.yaml", relPath: "testdata/fixtures/users.yaml", line: 1, label: "users.yaml (healthy fixture)" }
+        ]
+      };
+    }
+    case "escape-path": {
+      return {
+        stateId: "UI-005",
+        source: "fixture-lens-lsp • Security Boundary Guard (NFR-003)",
+        dot: "warn",
+        latency: "1ms (blocked before I/O)",
+        md: `> ⚠️ Blocked path \`../../etc/passwd\`: outside workspace/module boundary (NFR-003). No file read occurred.`,
+        html: `<div class="md-callout err"><strong>⚠️ Blocked Path (NFR-003)</strong><br/><code>../../etc/passwd</code> はワークスペース / Go モジュールルート外のため読み取りを拒否しました。ファイルシステム I/O は発生せず、LSP は正常稼働を継続します。</div>`,
+        locations: []
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+// ============================================================================
+// 6. Rendering: Go Editor, YAML Editor, Popover, Logs, Phase 2 Panel
+// ============================================================================
+function renderGoEditor() {
+  const container = document.getElementById("goEditor");
+  let html = "";
+  GO_LINES.forEach((line, idx) => {
+    const ln = idx + 1;
+    if (line.codelens) {
+      html += `<div class="codelens-row"><button class="codelens-btn" onclick="openPhase2Tab()">▶ [Fixture Lens: Preview] (Phase 2 Delta 参考)</button><span class="badge badge-p2" style="font-size:10px;padding:0 5px;">Phase 2 参考</span></div>`;
+    }
+    const inlayText = line.inlay ? line.inlay() : "";
+    const inlaySpan = inlayText
+      ? `<span class="inlay-hint ${line.inlayWarn ? "warn" : ""}" title="LSP textDocument/inlayHint">${escapeHtml(inlayText)}</span>`
+      : "";
+    html += `<div class="code-line" data-go-line="${ln}"><span class="ln">${ln}</span><span class="code-content">${line.html}${inlaySpan}</span></div>`;
+  });
+  container.innerHTML = html;
+
+  // Bind hover, click, Cmd+Click, keyboard Enter/F12
+  container.querySelectorAll(".tok").forEach(el => {
+    const tokId = el.dataset.tok;
+    el.addEventListener("mouseenter", () => {
+      if (!state.pinnedTokenId) {
+        showHoverForToken(tokId, el, false);
+      }
+    });
+    el.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (ev.metaKey || ev.ctrlKey) {
+        showHoverForToken(tokId, el, true);
+        triggerActiveDefinition();
+        return;
+      }
+      showHoverForToken(tokId, el, true);
+    });
+    el.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        showHoverForToken(tokId, el, true);
+      } else if (ev.key === "F12") {
+        ev.preventDefault();
+        showHoverForToken(tokId, el, true);
+        triggerActiveDefinition();
+      }
+    });
+  });
+
+  // Update visual cue for non-ID tokens when match_columns changes
+  updateTokenVisualHints();
+}
+
+function updateTokenVisualHints() {
+  const nonIdToks = ["val-alice", "val-ord001"];
+  nonIdToks.forEach(id => {
+    const el = document.querySelector(`.tok[data-tok="${id}"]`);
+    if (!el) return;
+    if (state.matchColumnsMode === "id_only") {
+      el.classList.add("tok-muted");
+    } else {
+      el.classList.remove("tok-muted");
+    }
+  });
+}
+
+function highlightYamlSyntax(line) {
+  const esc = escapeHtml(line);
+  if (/^\s*#/.test(line)) return `<span class="cmt">${esc}</span>`;
+  return esc
+    .replace(/^(\s*-\s+)([a-zA-Z0-9_]+)(:)(.*)$/, (_, p, k, c, rest) => `${p}<span class="yk">${k}</span>${c}${colorYamlVal(rest)}`)
+    .replace(/^(\s*)([a-zA-Z0-9_]+)(:)(.*)$/, (_, p, k, c, rest) => `${p}<span class="yk">${k}</span>${c}${colorYamlVal(rest)}`);
+}
+
+function colorYamlVal(rest) {
+  if (!rest.trim()) return rest;
+  if (/^\s*\d+(\.\d+)?\s*$/.test(rest)) return `<span class="num">${rest}</span>`;
+  return `<span class="str">${rest}</span>`;
+}
+
+function renderYamlEditor(fileKey, targetLine = null) {
+  const container = document.getElementById("yamlEditor");
+  const isCfg = fileKey === ".fixture-lens.yaml";
+  const content = isCfg ? getDynamicConfigYaml() : YAML_FILES[fileKey].content;
+  const relPath = isCfg ? ".fixture-lens.yaml" : YAML_FILES[fileKey].relPath;
+
+  document.getElementById("rightPath").textContent = relPath.replace(/\//g, " / ");
+  const jumpEl = document.getElementById("jumpIndicator");
+  if (targetLine) {
+    jumpEl.innerHTML = `<span class="loc-pill">Definition → L${targetLine} (LSP line: ${targetLine - 1})</span>`;
+  } else {
+    jumpEl.innerHTML = "";
+  }
+
+  const lines = content.split("\n");
+  container.innerHTML = lines.map((line, idx) => {
+    const ln = idx + 1;
+    const isHit = targetLine === ln;
+    return `<div class="code-line ${isHit ? "highlight-line flash" : ""}" data-yaml-line="${ln}"><span class="ln">${ln}</span><span class="code-content">${highlightYamlSyntax(line)}</span></div>`;
+  }).join("");
+
+  if (targetLine) {
+    const hitRow = container.querySelector(`[data-yaml-line="${targetLine}"]`);
+    if (hitRow) hitRow.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+}
+
+function openYamlTab(fileKey, targetLine = null) {
+  state.activeYamlTab = fileKey;
+  state.highlightedYamlLine = targetLine;
+  document.getElementById("p2Panel").classList.remove("visible");
+  document.getElementById("yamlEditor").style.display = "block";
+  document.getElementById("rightBreadcrumb").style.display = "flex";
+
+  document.querySelectorAll("#rightTabBar .tab").forEach(t => {
+    t.classList.toggle("active", t.dataset.file === fileKey);
+  });
+  renderYamlEditor(fileKey, targetLine);
+}
+
+function jumpToYaml(fileKey, line1Based) {
+  closeLocPicker();
+  openYamlTab(fileKey, line1Based);
+  const rel = YAML_FILES[fileKey]?.relPath || fileKey;
+  addTrace("ok", `textDocument/definition → ${rel}:${line1Based} (LSP 0-based line: ${line1Based - 1})`);
+  setActiveStatePill("UI-003", `<strong>UI-003</strong> — Go to Definition: <code>${rel}</code> の <strong>L${line1Based}</strong>（LSP 0-based: <code>${line1Based - 1}</code>）へ正確にジャンプしました。`);
+}
+
+function showHoverForToken(tokId, anchorEl, pin) {
+  const data = resolveToken(tokId);
+  if (!data) return;
+
+  state.activeTokenId = tokId;
+  if (pin) state.pinnedTokenId = tokId;
+  state.activeDefLocations = data.locations || [];
+
+  document.querySelectorAll(".tok.active-tok").forEach(e => e.classList.remove("active-tok"));
+  anchorEl.classList.add("active-tok");
+
+  const pop = document.getElementById("hoverPopover");
+  const dot = document.getElementById("hpDot");
+  dot.className = "hp-dot" + (data.dot === "gopls" ? " gopls" : data.dot === "warn" ? " warn" : "");
+  document.getElementById("hpTitle").textContent = data.source;
+  document.getElementById("hpMeta").textContent = `Response: ${data.latency}`;
+
+  const defBtn = document.getElementById("btnGotoDef");
+  if (state.activeDefLocations.length > 0) {
+    defBtn.style.display = "inline-block";
+    defBtn.textContent = state.activeDefLocations.length > 1
+      ? `Go to Definition (${state.activeDefLocations.length})`
+      : "Go to Definition (F12)";
+  } else {
+    defBtn.style.display = "none";
+  }
+
+  renderPopoverBody(data);
+  pop.classList.add("open");
+  positionPopover(pop, anchorEl);
+
+  addTrace(
+    data.dot === "warn" ? "warn" : "info",
+    `textDocument/hover [${tokId}] → ${data.dot === "gopls" ? "null (delegated to gopls)" : `Markdown (${data.md.length} chars) in ${data.latency}`}`
+  );
+  document.getElementById("statusCursor").textContent = `order_test.go [${tokId}]`;
+}
+
+function renderPopoverBody(data) {
+  const body = document.getElementById("hpBody");
+  const btn = document.getElementById("btnRawMd");
+  btn.textContent = state.rawMarkdownMode ? "Rendered" : "Raw MD";
+  if (state.rawMarkdownMode) {
+    body.innerHTML = `<pre class="raw-md-pre">${escapeHtml(data.md)}</pre>`;
+  } else {
+    body.innerHTML = data.html;
+  }
+}
+
+function positionPopover(pop, anchorEl) {
+  const rect = anchorEl.getBoundingClientRect();
+  const popW = Math.min(600, window.innerWidth - 32);
+  const popH = Math.min(440, window.innerHeight - 120);
+
+  let left = rect.left;
+  if (left + popW > window.innerWidth - 16) {
+    left = Math.max(16, window.innerWidth - popW - 16);
+  }
+  let top = rect.bottom + 8;
+  if (top + popH > window.innerHeight - 40) {
+    top = Math.max(54, rect.top - popH - 8);
+  }
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+}
+
+function closePopover() {
+  state.pinnedTokenId = null;
+  document.getElementById("hoverPopover").classList.remove("open");
+  document.querySelectorAll(".tok.active-tok").forEach(e => e.classList.remove("active-tok"));
+}
+
+function toggleRawMarkdown() {
+  state.rawMarkdownMode = !state.rawMarkdownMode;
+  if (state.activeTokenId) {
+    const data = resolveToken(state.activeTokenId);
+    if (data) renderPopoverBody(data);
+  }
+}
+
+function triggerActiveDefinition() {
+  const locs = state.activeDefLocations;
+  if (!locs || !locs.length) return;
+  if (locs.length === 1) {
+    jumpToYaml(locs[0].fileKey, locs[0].line);
+    return;
+  }
+  // Open multi-location picker
+  const picker = document.getElementById("locPicker");
+  const list = document.getElementById("locPickerList");
+  document.getElementById("locPickerTitle").textContent = `textDocument/definition → ${locs.length} Locations (選択してジャンプ)`;
+  list.innerHTML = locs.map(l => `
+    <button class="loc-item" onclick="jumpToYaml('${l.fileKey}', ${l.line})">
+      <span>${escapeHtml(l.relPath)}:<strong>L${l.line}</strong></span>
+      <small>${escapeHtml(l.label)} (0-based: ${l.line - 1})</small>
+    </button>
+  `).join("");
+  picker.classList.add("open");
+  picker.style.left = "50%";
+  picker.style.top = "28%";
+  picker.style.transform = "translateX(-50%)";
+}
+
+function closeLocPicker() {
+  document.getElementById("locPicker").classList.remove("open");
+}
+
+// ============================================================================
+// 7. Toolbar Controls & State Walkthrough
+// ============================================================================
+function setTheme(theme) {
+  state.theme = theme;
+  document.documentElement.setAttribute("data-theme", theme);
+  document.getElementById("btnThemeVscode").classList.toggle("active", theme === "vscode");
+  document.getElementById("btnThemeZed").classList.toggle("active", theme === "zed");
+  document.getElementById("statusEditorName").textContent = theme === "vscode" ? "VS Code • Go 1.23" : "Zed • Go 1.23 (Wasm Ext)";
+}
+
+function toggleInlays() {
+  state.inlaysEnabled = !state.inlaysEnabled;
+  document.body.classList.toggle("hide-inlays", !state.inlaysEnabled);
+  const btn = document.getElementById("toggleInlay");
+  btn.textContent = state.inlaysEnabled ? "ON" : "OFF";
+  btn.classList.toggle("on", state.inlaysEnabled);
+}
+
+function toggleMatchColumns() {
+  state.matchColumnsMode = state.matchColumnsMode === "all" ? "id_only" : "all";
+  const btn = document.getElementById("toggleMatchCols");
+  btn.textContent = state.matchColumnsMode === "all" ? '["*"]' : '["id", "*_id"]';
+  btn.classList.toggle("on", state.matchColumnsMode === "all");
+  updateConfigSyncedViews();
+  addTrace("info", `config reload (.fixture-lens.yaml): match_columns=${btn.textContent}`);
+}
+
+function toggleHiddenColumns() {
+  state.hideHiddenColumns = !state.hideHiddenColumns;
+  const btn = document.getElementById("toggleHiddenCols");
+  btn.textContent = state.hideHiddenColumns ? "hide timestamps (3)" : "show all (0 hidden)";
+  btn.classList.toggle("on", state.hideHiddenColumns);
+  updateConfigSyncedViews();
+  addTrace("info", `config reload (.fixture-lens.yaml): hidden_columns=${state.hideHiddenColumns ? "[created_at,updated_at,deleted_at]" : "[]"}`);
+}
+
+function changeMaxRows(val) {
+  state.maxRows = parseInt(val, 10);
+  updateConfigSyncedViews();
+  addTrace("info", `config reload (.fixture-lens.yaml): max_rows=${state.maxRows}`);
+}
+
+function updateConfigSyncedViews() {
+  document.getElementById("statusConfigSummary").textContent =
+    `match_columns=${state.matchColumnsMode === "all" ? '["*"]' : '["id","*_id"]'} max_rows=${state.maxRows}`;
+  updateTokenVisualHints();
+  if (state.activeYamlTab === ".fixture-lens.yaml") {
+    renderYamlEditor(".fixture-lens.yaml");
+  }
+  if (state.pinnedTokenId) {
+    const el = document.querySelector(`.tok[data-tok="${state.pinnedTokenId}"]`);
+    if (el) showHoverForToken(state.pinnedTokenId, el, true);
+  }
+  if (state.phase2Visible) {
+    renderPhase2Table();
+  }
+}
+
+function setActiveStatePill(stateId, bannerHtml, isWarn = false) {
+  document.querySelectorAll(".state-pill").forEach(p => {
+    p.classList.toggle("active", p.dataset.state === stateId);
+  });
+  const banner = document.getElementById("scenarioBanner");
+  banner.classList.toggle("warn", isWarn);
+  document.getElementById("scenarioText").innerHTML = bannerHtml;
+}
+
+function runState(stateId) {
+  closeLocPicker();
+  if (stateId === "UI-001") {
+    const el = document.querySelector('.tok[data-tok="dir-fixtures"]');
+    setActiveStatePill("UI-001",
+      `<strong>UI-001 (パス/ヘルパー Hover)</strong> — <code>"testdata/fixtures"</code> を Hover 表示中。<code>max_rows=${state.maxRows}</code> による <code>... (+N more rows)</code> 省略と <code>hidden_columns</code> 除外を確認できます。別パッケージヘルパー <code>testutil.SetupBaseFixtures</code> もクリック可能です。`
+    );
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    showHoverForToken("dir-fixtures", el, true);
+  } else if (stateId === "UI-002") {
+    const el = document.querySelector('.tok[data-tok="val-103"]');
+    setActiveStatePill("UI-002",
+      `<strong>UI-002 (値/ID 逆引き + FK 関連展開)</strong> — <code>103</code> の一致レコード＋規約 FK (<code>scores.user_id</code>, <code>orders.user_id</code>)＋明示 <code>relations</code> (<code>scores.author_uid → users.id</code>) を展開中。<code>"Alice"</code> と上部 <code>match_columns</code> トグルの連動もお試しください。`
+    );
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    showHoverForToken("val-103", el, true);
+  } else if (stateId === "UI-003") {
+    const el = document.querySelector('.tok[data-tok="val-103"]');
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    closePopover();
+    const targetRow = INDEX.users.rows.find(r => String(r.id) === "103");
+    jumpToYaml("users.yaml", targetRow._line);
+  } else if (stateId === "UI-004") {
+    const el = document.querySelector('.tok[data-tok="gopls-fmt"]');
+    setActiveStatePill("UI-004",
+      `<strong>UI-004 (gopls 非干渉)</strong> — フィクスチャ無関係の <code>fmt.Println</code> では <code>fixture-lens-lsp</code> が <code>null</code> を返し、<code>gopls</code> の型ドキュメントのみを表示します（NFR-004）。`
+    );
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    showHoverForToken("gopls-fmt", el, true);
+  } else if (stateId === "UI-005") {
+    const el = document.querySelector('.tok[data-tok="broken-files"]');
+    setActiveStatePill("UI-005",
+      `<strong>UI-005 (耐障害性・セキュリティ境界)</strong> — 破損 YAML (<code>broken.yaml:L4</code>) を安全スキップしつつ健全な <code>users.yaml</code> を継続表示。下部の <code>RESILIENCE LOG</code> および <code>"../../etc/passwd"</code> のブロック動作も確認できます。`,
+      true
+    );
+    setBottomTab("warn");
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    showHoverForToken("broken-files", el, true);
+    openYamlTab("broken.yaml", 4);
+  }
+}
+
+// ============================================================================
+// 8. Phase 2 Delta Optional Reference View
+// ============================================================================
+function togglePhase2() {
+  state.phase2Visible = !state.phase2Visible;
+  document.body.classList.toggle("show-p2", state.phase2Visible);
+  const btn = document.getElementById("togglePhase2");
+  btn.classList.toggle("on", state.phase2Visible);
+  const tabBtn = document.getElementById("p2TabBtn");
+  tabBtn.style.display = state.phase2Visible ? "inline-flex" : "none";
+
+  if (state.phase2Visible) {
+    openPhase2Tab();
+  } else {
+    openYamlTab("users.yaml");
+  }
+}
+
+function openPhase2Tab() {
+  if (!state.phase2Visible) togglePhase2();
+  document.querySelectorAll("#rightTabBar .tab").forEach(t => t.classList.remove("active"));
+  document.getElementById("p2TabBtn").classList.add("active");
+  document.getElementById("yamlEditor").style.display = "none";
+  document.getElementById("rightBreadcrumb").style.display = "none";
+  document.getElementById("p2Panel").classList.add("visible");
+  renderPhase2Table();
+}
+
+function renderPhase2Table() {
+  const tableNames = ["users", "scores", "orders", "coupons", "audit_logs"];
+  const pillsEl = document.getElementById("p2TablePills");
+  pillsEl.innerHTML = tableNames.map(name => `
+    <button class="p2-table-pill ${state.phase2SelectedTable === name ? "active" : ""}" onclick="selectPhase2Table('${name}')">
+      ${name} (${INDEX[name].rows.length})
+    </button>
+  `).join("");
+
+  const q = (document.getElementById("p2SearchInput").value || "").trim().toLowerCase();
+  const tbl = INDEX[state.phase2SelectedTable];
+  const filtered = q
+    ? tbl.rows.filter(r => Object.entries(r).some(([k, v]) => !k.startsWith("_") && String(v).toLowerCase().includes(q)))
+    : tbl.rows;
+
+  const built = buildMarkdownTable(filtered, 50);
+  document.getElementById("p2TableContainer").innerHTML = `
+    <div class="md-meta">File: <span class="md-code">${escapeHtml(tbl.relPath)}</span> — 行クリックで該当 YAML 行へジャンプします</div>
+    ${built.html}
+  `;
+}
+
+function selectPhase2Table(name) {
+  state.phase2SelectedTable = name;
+  renderPhase2Table();
+}
+
+// ============================================================================
+// 9. Bottom Panel Logs
+// ============================================================================
+function addTrace(lvl, msg) {
+  const now = new Date();
+  const ts = now.toTimeString().slice(0, 8) + "." + String(now.getMilliseconds()).padStart(3, "0");
+  TRACE_LOGS.unshift({ ts, lvl, msg });
+  if (TRACE_LOGS.length > 30) TRACE_LOGS.pop();
+  if (state.activeBottomTab === "trace") renderBottomLog();
+}
+
+function setBottomTab(tab) {
+  state.activeBottomTab = tab;
+  document.getElementById("btabTrace").classList.toggle("active", tab === "trace");
+  document.getElementById("btabWarn").classList.toggle("active", tab === "warn");
+  renderBottomLog();
+}
+
+function renderBottomLog() {
+  const list = state.activeBottomTab === "trace" ? TRACE_LOGS : WARN_LOGS;
+  document.getElementById("bottomLog").innerHTML = list.map(entry => {
+    const cls = entry.lvl === "warn" ? "log-lvl-warn" : entry.lvl === "ok" ? "log-lvl-ok" : "log-lvl-info";
+    const lbl = entry.lvl === "warn" ? "[WARN]" : entry.lvl === "ok" ? "[OK]  " : "[LSP] ";
+    return `<div class="log-row"><span class="log-ts">${entry.ts}</span><span class="${cls}">${lbl}</span><span>${escapeHtml(entry.msg)}</span></div>`;
+  }).join("");
+}
+
+// ============================================================================
+// 10. Global Shortcuts & Init
+// ============================================================================
+document.addEventListener("keydown", (ev) => {
+  if (ev.target.tagName === "INPUT" || ev.target.tagName === "SELECT") return;
+  if (ev.key === "Escape") {
+    closePopover();
+    closeLocPicker();
+  } else if (ev.key === "F12") {
+    ev.preventDefault();
+    triggerActiveDefinition();
+  } else if (["1", "2", "3", "4", "5"].includes(ev.key)) {
+    runState(`UI-00${ev.key}`);
+  }
+});
+
+document.addEventListener("click", (ev) => {
+  const pop = document.getElementById("hoverPopover");
+  const picker = document.getElementById("locPicker");
+  if (!pop.contains(ev.target) && !ev.target.closest(".tok") && !ev.target.closest(".state-pill")) {
+    closePopover();
+  }
+  if (!picker.contains(ev.target) && !ev.target.closest("#btnGotoDef")) {
+    closeLocPicker();
+  }
+});
+
+// Initialize
+renderGoEditor();
+openYamlTab("users.yaml");
+renderBottomLog();
+// Start on UI-001 so reviewer immediately sees a rich, clear state on load
+setTimeout(() => runState("UI-001"), 60);
+</script>
+</body>
+</html>

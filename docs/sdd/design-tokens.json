@@ -1,0 +1,173 @@
+{
+  "schema_version": 1,
+  "project": "fixture-lens",
+  "phase": "phase-1-mvp",
+  "updated_at": "2026-12-05",
+  "lsp_formatting": {
+    "inlay_hint": {
+      "position": "line_end",
+      "padding_left": true,
+      "padding_right": false,
+      "item_template": "{table}({count})",
+      "separator": ", ",
+      "max_tables_inline": 4,
+      "overflow_template": ", +{remaining} tables",
+      "warning_suffix": " ⚠",
+      "empty_behavior": "omit"
+    },
+    "hover_markdown": {
+      "max_rows_default": 10,
+      "truncation_marker": "... (+{remaining} more rows)",
+      "empty_table_marker": "_0 rows (empty fixture)_",
+      "hidden_columns_default": [
+        "created_at",
+        "updated_at",
+        "deleted_at"
+      ],
+      "match_columns_default": [
+        "*"
+      ],
+      "max_relation_depth_default": 1,
+      "max_relation_depth_limit": 3,
+      "max_helper_depth_default": 3,
+      "max_helper_depth_limit": 5,
+      "cell_max_chars": 64,
+      "cell_truncation_suffix": "…",
+      "null_display": "_null_",
+      "escape_rules": {
+        "pipe": "\\|",
+        "newline": " ",
+        "backtick": "\\`"
+      },
+      "headings": {
+        "path_table": "### Fixture: `{table}` ({total} rows)",
+        "value_match": "### Match: `{table}` (`{column}` = `{value}`, L{line})",
+        "fk_related": "#### Related: `{table}` ← `{relation}` ({total} rows)",
+        "helper_source": "_Resolved via helper `{helper}` ({file}:L{line}) → `{path}`_"
+      },
+      "relation_badges": {
+        "convention": "convention",
+        "explicit": "explicit (.fixture-lens.yaml)"
+      },
+      "warning_prefix": "> ⚠️ ",
+      "non_match_response": null
+    },
+    "definition": {
+      "line_index_base_lsp": 0,
+      "line_index_base_display": 1,
+      "directory_order": "lexicographical",
+      "out_of_workspace_behavior": "reject_null"
+    }
+  },
+  "themes": {
+    "vscode_dark_plus": {
+      "label": "VS Code (Dark+)",
+      "bg_editor": "#1e1e1e",
+      "bg_surface": "#252526",
+      "bg_elevated": "#2d2d30",
+      "bg_titlebar": "#323233",
+      "bg_statusbar": "#007acc",
+      "fg_statusbar": "#ffffff",
+      "bg_hover": "#252526",
+      "border_hover": "#454545",
+      "border_subtle": "#333336",
+      "border_strong": "#47474b",
+      "text_primary": "#d4d4d4",
+      "text_secondary": "#a9a9a9",
+      "text_muted": "#7a7a7a",
+      "accent": "#007acc",
+      "accent_bright": "#3794ff",
+      "inlay_bg": "rgba(110, 118, 129, 0.16)",
+      "inlay_fg": "#969696",
+      "inlay_border": "rgba(110, 118, 129, 0.28)",
+      "token_bg": "rgba(55, 148, 255, 0.14)",
+      "token_underline": "rgba(55, 148, 255, 0.65)",
+      "match_line_bg": "rgba(234, 179, 8, 0.15)",
+      "match_line_border": "#eab308",
+      "syntax": {
+        "keyword": "#569cd6",
+        "control": "#c586c0",
+        "func": "#dcdcaa",
+        "type": "#4ec9b0",
+        "string": "#ce9178",
+        "number": "#b5cea8",
+        "comment": "#6a9955",
+        "yaml_key": "#9cdcfe",
+        "variable": "#9cdcfe"
+      }
+    },
+    "zed_one_dark": {
+      "label": "Zed (One Dark)",
+      "bg_editor": "#282c33",
+      "bg_surface": "#21252b",
+      "bg_elevated": "#2f343e",
+      "bg_titlebar": "#21252b",
+      "bg_statusbar": "#21252b",
+      "fg_statusbar": "#abb2bf",
+      "bg_hover": "#21252b",
+      "border_hover": "#414857",
+      "border_subtle": "#343944",
+      "border_strong": "#495162",
+      "text_primary": "#abb2bf",
+      "text_secondary": "#8b94a5",
+      "text_muted": "#5c6370",
+      "accent": "#61afef",
+      "accent_bright": "#74b9f3",
+      "inlay_bg": "rgba(99, 109, 131, 0.2)",
+      "inlay_fg": "#7f8798",
+      "inlay_border": "rgba(99, 109, 131, 0.34)",
+      "token_bg": "rgba(97, 175, 239, 0.15)",
+      "token_underline": "rgba(97, 175, 239, 0.65)",
+      "match_line_bg": "rgba(229, 192, 123, 0.16)",
+      "match_line_border": "#e5c07b",
+      "syntax": {
+        "keyword": "#c678dd",
+        "control": "#c678dd",
+        "func": "#61afef",
+        "type": "#e5c07b",
+        "string": "#98c379",
+        "number": "#d19a66",
+        "comment": "#5c6370",
+        "yaml_key": "#e06c75",
+        "variable": "#e06c75"
+      }
+    }
+  },
+  "semantic": {
+    "success": "#4ec9b0",
+    "warning": "#e5c07b",
+    "error": "#f48771",
+    "info": "#61afef",
+    "fk_relation": "#c678dd",
+    "phase2_preview": "#a78bfa",
+    "gopls_delegated": "#6a9955"
+  },
+  "typography": {
+    "font_mono": "ui-monospace, \"SF Mono\", \"JetBrains Mono\", Menlo, Monaco, Consolas, monospace",
+    "font_ui": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Hiragino Sans\", \"Noto Sans JP\", sans-serif",
+    "size_xs": "11px",
+    "size_sm": "12px",
+    "size_code": "13px",
+    "size_md": "14px",
+    "size_lg": "16px",
+    "line_height_code": 1.62,
+    "line_height_ui": 1.45
+  },
+  "spacing": {
+    "xs": "4px",
+    "sm": "8px",
+    "md": "12px",
+    "lg": "16px",
+    "xl": "24px"
+  },
+  "radii": {
+    "sm": "4px",
+    "md": "6px",
+    "lg": "8px",
+    "pill": "9999px"
+  },
+  "elevation": {
+    "hover_popover": "0 12px 32px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.06)",
+    "modal_picker": "0 16px 40px rgba(0, 0, 0, 0.6)"
+  }
+}
