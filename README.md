@@ -1,0 +1,151 @@
+# fixture-lens
+
+`go-testfixtures/testfixtures`（YAML フィクスチャ）を使う Go の実 DB テストで、**既存のテストコードや YAML を一切変更せずに**、関連するフィクスチャレコードだけをエディタ上で即座に可視化するツールです。
+
+- **VS Code** / **Zed** 両対応（`gopls` と並走・非干渉）
+- **完全ローカル動作・読み取り専用**（外部通信・テレメトリ・ファイル改変なし）
+
+---
+
+## 主な機能（Phase 1 MVP）
+
+- **フィクスチャパス自動検出**: `testfixtures.Directory` / `Files` / `Paths` / `FilesMultiTables`（エイリアス含む）、`.fixture-lens.yaml` の `custom_loaders`、さらに**同一 Go モジュール内別パッケージのヘルパー関数本体**まで AST 追跡
+- **パス / ヘルパー Hover プレビュー**: パス文字列やヘルパー呼び出しへの Hover でテーブル一覧・件数・レコードを Markdown テーブル表示
+- **ID / 値 Hover 逆引き ＋ FK 関連展開**: テスト内の ID（例: `103`）や文字列値（例: `"Alice"`）への Hover で、そのテストが読み込むフィクスチャから該当行と外部キー関連行（明示 `relations` 優先 → `<単数形>_id` 規約推定）だけを抽出表示
+- **Inlay Hints**: フィクスチャ読み込み行の末尾に `users(4), scores(4), orders(2)` のように件数要約を表示
+- **Go to Definition**: パス文字列・ヘルパー・ID/値リテラルから YAML ファイルの正確な該当行へジャンプ
+- **ノイズ除外 & 設定**: `.fixture-lens.yaml` で非表示カラム（`created_at` 等）、最大表示行数、逆引き対象カラム（`match_columns`）などを調整可能（設定ファイルなしでも動作）
+
+---
+
+## アーキテクチャ
+
+| コンポーネント | 言語 / パス | 役割 |
+| :--- | :--- | :--- |
+| Go コア / CLI | `cmd/fixture-lens/`, `internal/` | `go/ast` + `yaml.v3` 解析、YAML 行番号索引、FK 解決、CLI 出力 |
+| Go LSP サーバー | `cmd/fixture-lens-lsp/` | VS Code / Zed 共通 LSP（`Hover` / `Definition` / `InlayHint`、`gopls` 並走） |
+| VS Code 拡張 | `editors/vscode/` (TypeScript) | `fixture-lens-lsp` 起動・標準 LSP UI 連携（外部 npm 依存ゼロ） |
+| Zed 拡張 | `editors/zed/` (Rust / Wasm) | `zed_extension_api` 経由で `fixture-lens-lsp` を Go 用セカンダリ LSP として起動 |
+
+---
+
+## クイックスタート（ローカル導入）
+
+### 1. Go バイナリをインストール
+
+```sh
+go install ./cmd/fixture-lens ./cmd/fixture-lens-lsp
+```
+
+`$(go env GOPATH)/bin`（通常 `~/go/bin`）に `PATH` が通っていることを確認してください。
+
+```sh
+which fixture-lens-lsp
+```
+
+### 2. VS Code での利用
+
+**開発モードで試す場合:**
+```sh
+cd editors/vscode
+bun run build
+```
+VS Code で `editors/vscode` を開き `F5`（Extension Development Host）で起動します。
+
+**`.vsix` パッケージとして常駐インストールする場合:**
+```sh
+cd editors/vscode
+bun run build
+npx @vscode/vsce package --no-dependencies
+code --install-extension fixture-lens-0.1.0.vsix
+```
+
+> `fixture-lens-lsp` が `PATH` にない場合は、VS Code の **User Settings**（ワークスペース設定はセキュリティ上無効）で `fixtureLens.serverPath` にフルパスを指定してください。
+
+### 3. Zed での利用
+
+1. `fixture-lens-lsp` が `PATH` にあることを確認
+2. Zed のコマンドパレットから **`zed: install dev extension`** を実行し、`editors/zed` ディレクトリを選択
+3. もし Zed の `settings.json` で `languages.Go.language_servers` を明示指定している場合は、`"fixture-lens-lsp"`（または `"..."`）を含めてください：
+
+```json
+{
+  "languages": {
+    "Go": {
+      "language_servers": ["gopls", "fixture-lens-lsp", "..."]
+    }
+  }
+}
+```
+
+### 4. CLI での利用
+
+```sh
+# テストファイルが読み込む全フィクスチャと件数を一覧表示
+fixture-lens list-fixtures --file internal/api/handler_test.go
+
+# 指定行・列（1-based）の ID / 値を逆引きして Markdown テーブル出力
+fixture-lens inspect --file internal/api/handler_test.go --line 50 --col 24
+
+# JSON 形式出力（ツール連携・デバッグ用）
+fixture-lens inspect --file internal/api/handler_test.go --line 50 --col 24 --format json
+```
+
+---
+
+## 設定（`.fixture-lens.yaml`）
+
+リポジトリルート（またはテストの親ディレクトリ）に配置します。**未配置でもゼロ設定で動作します。**
+
+```yaml
+base_dir: ""                          # 相対パス解決のフォールバック（モジュール/ワークスペース内のみ許可）
+hidden_columns:                       # 表示・逆引きの両方から除外するカラム
+  - created_at
+  - updated_at
+  - deleted_at
+max_rows: 10                          # 1 テーブルの最大表示行数（超過時は "... (+N more rows)"）
+max_relation_depth: 1                 # FK 関連展開のホップ数（デフォルト: 1、上限: 3）
+max_helper_depth: 3                   # モジュール内別パッケージヘルパーの AST 追跡深さ（デフォルト: 3、上限: 5）
+match_columns:                        # 値逆引きの対象カラム（デフォルト: ["*"] = hidden_columns 以外の全列）
+  - "*"                               # 誤爆を抑えたい場合は ["id", "*_id", "code"] のように絞り込み可能
+custom_loaders:                       # 独自フィクスチャ読み込み関数の明示登録（任意）
+  - name: loadFixtureDir
+    arg_indices: [2]                  # パス引数の 0 始まり位置（省略時は全文字列引数）
+    multi_table: false                # true で FilesMultiTables 形式として解釈
+relations:                            # 規約（<singular>_id -> <table>.id）以外の明示 FK
+  - from: "scores.author_uid"
+    to: "users.id"
+```
+
+---
+
+## 会社 PC・チームへの配布方法
+
+### パターン A（最も手軽・社内限定向け）: GitHub（Private 可）＋ `.vsix`
+1. **バイナリ**: 会社 PC で `go install github.com/<owner>/fixture-lens/cmd/fixture-lens-lsp@latest`（Private リポジトリなら `GOPRIVATE=github.com/<owner>/*`＋SSH/PAT）
+   - Go を入れたくない場合は、GitHub Releases に `GOOS=darwin GOARCH=arm64 go build ./cmd/fixture-lens-lsp` 等のビルド済みバイナリを添付して配布（または GoReleaser / Homebrew Tap）
+2. **VS Code 拡張**: `vsce package --no-dependencies` で作った `fixture-lens-0.1.0.vsix` を GitHub Release に添付し、会社 PC で `code --install-extension fixture-lens-0.1.0.vsix`
+3. **Zed 拡張**: リポジトリを clone して `zed: install dev extension` → `editors/zed` を選択（公開してもよければ Zed Extension Registry へ登録すると Zed 内から 1 クリック導入可能）
+
+---
+
+## 開発・テスト
+
+```sh
+# ビルド & 静的解析
+go build ./...
+go vet ./...
+
+# 単体・結合テスト（Race Detector 有効）
+go test -race ./internal/... ./cmd/...
+
+# Gate 3 受入テスト（Go CLI / LSP JSON-RPC / VS Code & Zed 拡張ビルド）
+go test -v ./tests/acceptance/...
+```
+
+## 仕様・設計ドキュメント（SDD）
+
+- 最終仕様（Gate 1）: [`docs/sdd/spec.md`](docs/sdd/spec.md)
+- UI 契約 & プロトタイプ（Gate 2）: [`docs/sdd/ui-contract.md`](docs/sdd/ui-contract.md) / [`docs/sdd/prototype/index.html`](docs/sdd/prototype/index.html)
+- 受入シナリオ（Gate 3）: [`docs/sdd/scenarios.md`](docs/sdd/scenarios.md)
+- ロードマップ（Phase 2 Delta 予定）: CodeLens `[Fixture Lens: Preview]` 起点の VS Code Webview サイドパネル / Zed 遅延起動ローカル HTTP ビューア
