@@ -3,12 +3,12 @@
   "project": "fixture-lens",
   "title": "fixture-lens",
   "mode": "full",
-  "phase": "gate2_approved",
-  "updated_at": "2026-12-05T20:11:30+09:00",
+  "phase": "gate3_approved",
+  "updated_at": "2026-12-05T20:17:00+09:00",
   "gates": {
     "spec": "approved",
     "figma": "approved",
-    "scenarios": "pending"
+    "scenarios": "approved"
   },
   "links": {
     "spec": "docs/sdd/spec.md",
