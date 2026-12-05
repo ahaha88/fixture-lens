@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build Cross-Platform Binaries & VS Code VSIX
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Run Go unit tests before release
+        run: |
+          go vet ./...
+          go test -race -count=1 ./internal/... ./cmd/...
+
+      - name: Cross-compile fixture-lens & fixture-lens-lsp
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p release-assets
+          targets=(
+            "darwin arm64"
+            "darwin amd64"
+            "linux amd64"
+            "linux arm64"
+            "windows amd64"
+          )
+          for target in "${targets[@]}"; do
+            read -r goos goarch <<< "$target"
+            ext=""
+            if [ "$goos" = "windows" ]; then ext=".exe"; fi
+            stage="release-stage/fixture-lens_${TAG}_${goos}_${goarch}"
+            mkdir -p "$stage"
+            CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$stage/fixture-lens${ext}" ./cmd/fixture-lens
+            CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$stage/fixture-lens-lsp${ext}" ./cmd/fixture-lens-lsp
+            cp README.md LICENSE "$stage/"
+            if [ "$goos" = "windows" ]; then
+              (cd release-stage && zip -rq "../release-assets/fixture-lens_${TAG}_${goos}_${goarch}.zip" "fixture-lens_${TAG}_${goos}_${goarch}")
+            else
+              tar -C release-stage -czf "release-assets/fixture-lens_${TAG}_${goos}_${goarch}.tar.gz" "fixture-lens_${TAG}_${goos}_${goarch}"
+            fi
+          done
+
+      - name: Build & package VS Code extension (.vsix)
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd editors/vscode
+          bun run build
+          npx --yes @vscode/vsce package --no-dependencies -o "../../release-assets/fixture-lens-${TAG}.vsix"
+
+      - name: Generate SHA-256 checksums
+        run: |
+          cd release-assets
+          sha256sum * > checksums.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/fixture-lens/fixture-lens/internal/lsp"
+	"github.com/ahaha88/fixture-lens/internal/lsp"
 )
 
 func main() {

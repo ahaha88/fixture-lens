@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build, Vet, Unit & Gate 3 Acceptance Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1
+
+      - name: Go build & vet
+        run: |
+          go build ./...
+          go vet ./...
+
+      - name: Go unit & integration tests (race)
+        run: go test -race -count=1 ./internal/... ./cmd/...
+
+      - name: Gate 3 acceptance tests (CLI, LSP, VS Code & Zed builds)
+        run: go test -count=1 -v ./tests/acceptance/...

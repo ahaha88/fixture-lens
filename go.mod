@@ -1,4 +1,4 @@
-module github.com/fixture-lens/fixture-lens
+module github.com/ahaha88/fixture-lens
 
 go 1.24
 

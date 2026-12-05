@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fixture-lens/fixture-lens/internal/config"
+	"github.com/ahaha88/fixture-lens/internal/config"
 )
 
 func TestDefaultConfig(t *testing.T) {

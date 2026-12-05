@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/fixture-lens/fixture-lens/internal/boundary"
+	"github.com/ahaha88/fixture-lens/internal/boundary"
 )
 
 func TestBoundaryAllowsInWorkspaceAndBlocksEscape(t *testing.T) {

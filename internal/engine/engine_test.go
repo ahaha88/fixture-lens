@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fixture-lens/fixture-lens/internal/analyzer"
-	"github.com/fixture-lens/fixture-lens/internal/engine"
+	"github.com/ahaha88/fixture-lens/internal/analyzer"
+	"github.com/ahaha88/fixture-lens/internal/engine"
 )
 
 func setupEngineWorkspace(t *testing.T, files map[string]string) string {

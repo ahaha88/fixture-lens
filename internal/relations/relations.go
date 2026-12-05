@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/fixture-lens/fixture-lens/internal/config"
-	"github.com/fixture-lens/fixture-lens/internal/yamlidx"
+	"github.com/ahaha88/fixture-lens/internal/config"
+	"github.com/ahaha88/fixture-lens/internal/yamlidx"
 )
 
 type RelatedGroup struct {

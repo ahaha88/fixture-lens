@@ -6,10 +6,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/fixture-lens/fixture-lens/internal/analyzer"
-	"github.com/fixture-lens/fixture-lens/internal/config"
-	"github.com/fixture-lens/fixture-lens/internal/relations"
-	"github.com/fixture-lens/fixture-lens/internal/yamlidx"
+	"github.com/ahaha88/fixture-lens/internal/analyzer"
+	"github.com/ahaha88/fixture-lens/internal/config"
+	"github.com/ahaha88/fixture-lens/internal/relations"
+	"github.com/ahaha88/fixture-lens/internal/yamlidx"
 )
 
 const maxCellRunes = 64

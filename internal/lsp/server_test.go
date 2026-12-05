@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fixture-lens/fixture-lens/internal/lsp"
+	"github.com/ahaha88/fixture-lens/internal/lsp"
 )
 
 func writeLSPFrame(t *testing.T, w io.Writer, msg any) {

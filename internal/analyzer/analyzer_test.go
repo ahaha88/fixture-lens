@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/fixture-lens/fixture-lens/internal/analyzer"
-	"github.com/fixture-lens/fixture-lens/internal/config"
+	"github.com/ahaha88/fixture-lens/internal/analyzer"
+	"github.com/ahaha88/fixture-lens/internal/config"
 )
 
 func TestAnalyzeScopesCrossPackageHelpersAndCycles(t *testing.T) {

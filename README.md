@@ -34,6 +34,11 @@
 ### 1. Go バイナリをインストール
 
 ```sh
+# 公開リポジトリから直接インストール（推奨・会社 PC でも 1 コマンド）
+go install github.com/ahaha88/fixture-lens/cmd/fixture-lens-lsp@latest
+go install github.com/ahaha88/fixture-lens/cmd/fixture-lens@latest
+
+# またはローカルクローンからインストール
 go install ./cmd/fixture-lens ./cmd/fixture-lens-lsp
 ```
 
@@ -121,11 +126,11 @@ relations:                            # 規約（<singular>_id -> <table>.id）�
 
 ## 会社 PC・チームへの配布方法
 
-### パターン A（最も手軽・社内限定向け）: GitHub（Private 可）＋ `.vsix`
-1. **バイナリ**: 会社 PC で `go install github.com/<owner>/fixture-lens/cmd/fixture-lens-lsp@latest`（Private リポジトリなら `GOPRIVATE=github.com/<owner>/*`＋SSH/PAT）
-   - Go を入れたくない場合は、GitHub Releases に `GOOS=darwin GOARCH=arm64 go build ./cmd/fixture-lens-lsp` 等のビルド済みバイナリを添付して配布（または GoReleaser / Homebrew Tap）
-2. **VS Code 拡張**: `vsce package --no-dependencies` で作った `fixture-lens-0.1.0.vsix` を GitHub Release に添付し、会社 PC で `code --install-extension fixture-lens-0.1.0.vsix`
-3. **Zed 拡張**: リポジトリを clone して `zed: install dev extension` → `editors/zed` を選択（公開してもよければ Zed Extension Registry へ登録すると Zed 内から 1 クリック導入可能）
+### パターン A（最も手軽・公開リポジトリ利用）: `go install` ＋ GitHub Releases（`.vsix`）
+1. **バイナリ**: 会社 PC に Go がある場合は `go install github.com/ahaha88/fixture-lens/cmd/fixture-lens-lsp@latest` だけで導入完了
+   - Go がない場合は [GitHub Releases](https://github.com/ahaha88/fixture-lens/releases) から OS 別のビルド済みバイナリをダウンロードして `PATH` 配下へ配置
+2. **VS Code 拡張**: GitHub Releases に自動添付される `fixture-lens-v*.vsix` をダウンロードし、`code --install-extension fixture-lens-v0.1.0.vsix` を実行
+3. **Zed 拡張**: リポジトリを clone して `zed: install dev extension` → `editors/zed` を選択（Zed Extension Registry 登録後は Zed 内から 1 クリック導入可能）
 
 ---
 

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fixture-lens/fixture-lens/internal/yamlidx"
+	"github.com/ahaha88/fixture-lens/internal/yamlidx"
 )
 
 func TestIndexerSingleAndMultiTableWithExactLines(t *testing.T) {

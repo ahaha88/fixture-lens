@@ -3,7 +3,12 @@
   "displayName": "Fixture Lens",
   "description": "Zero-change inline Go testfixtures preview, FK lookup, inlay hints, and YAML go-to-definition",
   "version": "0.1.0",
-  "publisher": "fixture-lens",
+  "publisher": "ahaha88",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ahaha88/fixture-lens.git"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },

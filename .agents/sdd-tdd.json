@@ -21,6 +21,6 @@
     "acceptance_test": "go test -v ./tests/acceptance/...",
     "lint": "go vet ./..."
   },
-  "obsidian_project_note": "/Users/oreore/work/obsidian-vault/02_Wiki/projects/fixture-lens.md",
+  "obsidian_project_note": "",
   "notes": "Go LSP core (fixture-lens-lsp) + VS Code extension (TypeScript) + Zed extension (Rust/Wasm). Gate 2 uses a standalone local HTML prototype without Figma MCP export."
 }
